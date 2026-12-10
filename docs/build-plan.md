@@ -8,7 +8,7 @@ Started 10 Dec 2026. Once Dickson approves the release list, it changes only wit
 
 ## Where we are
 
-- [ ] v1.8.0 — Final bill with GST (spec first: Plan chat)
+- [ ] v1.8.0 — Final bill with GST. Spec joined 10 Dec 2026: `docs/specs/v1.8.0-gst-bill.md`. CP1 building; CP2, CP3 to come.
 
 ## How a release works
 

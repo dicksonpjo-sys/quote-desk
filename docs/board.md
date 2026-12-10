@@ -1,14 +1,19 @@
 # Board — now
 
-Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:00 IST, first Desk session.
+Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:15 IST, first Desk session.
 
 ## Your next step
 
-**Open the chat `Quote Desk · Plan v1.8.0` and answer its pop-ups.** It writes the spec for the GST
-final bill from card `docs/tasks/T01-plan-v1.8.0-gst-bill.md`. When it is done it messages the Desk;
-then come back here.
+**Open the chat `Quote Desk · Build v1.8.0` and answer its one pop-up of open points.** It builds
+checkpoint 1 (maths, data, Settings card) from card `docs/tasks/T02-build-v1.8.0-cp1.md`. When it
+messages the Desk, the Desk re-runs the checks and gives you your review steps.
 
 For the next Desk:
+- 10 Dec 2026 16:15 IST: Plan v1.8.0 reported (commit 0b6a4b6). The Desk checked its 13 readings against the
+  code: all hold. Dickson said yes (16:13 IST) to joining the spec and to starting Build CP1. Spec merged into
+  `main` (`docs/specs/v1.8.0-gst-bill.md`); open questions cleared; card T02 written; `Quote Desk · Build v1.8.0`
+  started on the cheaper model from `main`. Plan chat to archive once its work is confirmed merged (it is).
+  Before the release merge: tag `v1.7.1` at app commit `4b36c5d` and hand Dickson the zip (spec section 8).
 - 10 Dec 2026 16:00 IST: Dickson said yes (15:59 IST) to starting the Plan chat and to merging the Desk pages
   into `main`. Both done: `main` is at the Desk setup; `Quote Desk · Plan v1.8.0` started on the stronger
   model, medium effort, from `main`. Next for the Desk: read its spec on `spec-v1.8.0` when it reports,
@@ -21,16 +26,17 @@ For the next Desk:
 
 ## Waiting on you
 
-1. The Plan chat's pop-ups (bill numbering, GST breakdown, fields, what a bill covers, revise rules, Studio Console).
+1. The Build chat's pop-up of open points (one round, then it builds without stopping).
+2. Before review row 1 of CP3: type the studio GSTIN and legal name in Settings → GST & final bills (never in the code).
 
 ## The chats
 
 | Chat | State | Doing |
 |---|---|---|
 | `Quote Desk · Desk` | open | Start here, always. Screenshots and doubts go here too |
-| `Quote Desk · Plan v1.8.0` | open | Writing the v1.8.0 spec (card T01) on `spec-v1.8.0`; waits on Dickson's pop-ups |
+| `Quote Desk · Build v1.8.0` | open | Building CP1 (card T02) on `build-v1.8.0` |
 
-Archived: none yet. Do not start work in an archived chat; ask the Desk.
+Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026). Do not start work in an archived chat; ask the Desk.
 
 ## Where to see it
 
@@ -46,9 +52,10 @@ Archived: none yet. Do not start work in an archived chat; ask the Desk.
 
 | Card | Chat | State |
 |---|---|---|
-| `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | started 10 Dec 2026 15:59 IST |
+| `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | done; spec joined 10 Dec 2026 16:15 IST |
+| `T02-build-v1.8.0-cp1` | `Quote Desk · Build v1.8.0` | started 10 Dec 2026 16:15 IST |
 
 ## Coming after that
 
-Build v1.8.0 from the spec; Dickson's review on his phone; backup of v1.7.1 handed over; merge = live.
+CP2 (screens) and CP3 (PDF + release) of v1.8.0, each with Dickson's review; tag v1.7.1 + zip for Dickson; merge = live.
 The full list is in `docs/build-plan.md`.

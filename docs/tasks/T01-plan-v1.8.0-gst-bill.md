@@ -41,4 +41,4 @@ from a finalized quotation; 18% default, changeable in Settings"). Start waits f
   source and names it in a comment. Tag `v1.7.1` does not exist yet: the Desk makes it before merge.
 
 ## Result (written by the Desk)
--
+- 10 Dec 2026 16:15 IST — readings 1–13 checked against the code and hold; Dickson joined the spec (yes at 16:13 IST); merged into `main`.
