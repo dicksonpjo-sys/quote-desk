@@ -13,6 +13,9 @@ date and Dickson's own words. Every time written for Dickson is in **IST (UTC+5:
   update the place where it lives or how everything is processed. And obviously it will be later linked
   to VFX console." Read as: build on the live code; merge only after tests and his review; before the
   merge, tag the live version and hand him a zip; hosting changes and the Studio Console link are parked.
+- **10 Dec 2026 16:21 IST, Dickson's words:** "once the main plan is done switch to opus 5.5 in desk". Rule: the
+  Desk runs on **Opus 5.5** (the stronger everyday model) once a release's spec is joined; the top model (Fable)
+  only for planning-heavy work, with a named reason and his yes. Done by renewing the Desk (below).
 - The live app serves `main`, so **merging is going live**; the merge question always says so.
 - Google Drive is reached only by Dickson's own sign-in on his phone: no Live chat can act on Drive.
   A Drive or Google Cloud step is written as exact taps for Dickson, and he does them.

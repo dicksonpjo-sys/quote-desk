@@ -1,13 +1,20 @@
 # Board — now
 
-Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:20 IST, first Desk session.
+Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:21 IST, by the first Desk as it closed. The second Desk runs on Opus 5.5 (Dickson, 16:21 IST).
 
 ## Your next step
 
-**Say yes at the Desk to checkpoint 2 (screens).** CP1 passed the Desk's re-run; there is nothing to test
-on the phone yet. With the yes the Desk sends card `docs/tasks/T03-build-v1.8.0-cp2.md` to the Build chat.
+**Wait for the Build chat to report checkpoint 2.** Nothing is needed from you now; the Build chat may ask
+one pop-up of open points (open `Quote Desk · Build v1.8.0` if it does). When it reports, the Desk re-runs the
+checks and shows you its screenshots.
 
 For the next Desk:
+- 10 Dec 2026 16:21 IST: Dickson said yes to CP2; card T03 sent to the Build chat (session id
+  `session_01SRrqnSojEFvjYQc9ZhEVJc`, branch `build-v1.8.0`; its reports arrive as messages to its parent, the
+  first Desk, so the new Desk checks `list_sessions` and the branch rather than waiting for a message). The first
+  Desk closed on Dickson's instruction to run the Desk on Opus 5.5 from here. When CP2 reports: re-run (clean clone,
+  syntax, logic, screens, drive simulation), look at `docs/specs/shots/`, then yes for CP3 (card T04 to write:
+  PDF + release; before merge tag `v1.7.1` at `4b36c5d`, zip for Dickson; merge = live).
 - 10 Dec 2026 16:20 IST: Build CP1 reported (c5bd0d8, 16:18 IST). Desk re-run on a clean clone: syntax OK,
   logic 152/0, screens 45 PASS, main is an ancestor: matches. State list verified against public lists.
   Card T03 (CP2) written; waits for Dickson's yes, then message the Build chat with it.
@@ -28,7 +35,7 @@ For the next Desk:
 
 ## Waiting on you
 
-1. Yes to CP2 (screens), at the Desk.
+1. Nothing right now. (Possibly the Build chat's pop-up of open points for CP2.)
 2. Before review row 1 of CP3: type the studio GSTIN and legal name in Settings → GST & final bills (never in the code).
 
 ## The chats
@@ -36,9 +43,9 @@ For the next Desk:
 | Chat | State | Doing |
 |---|---|---|
 | `Quote Desk · Desk` | open | Start here, always. Screenshots and doubts go here too |
-| `Quote Desk · Build v1.8.0` | open | CP1 done (card T02); CP2 (card T03) waits for Dickson's yes |
+| `Quote Desk · Build v1.8.0` | open | Building CP2 (card T03) on `build-v1.8.0` |
 
-Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026). Do not start work in an archived chat; ask the Desk.
+Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · Desk (10 Dec 2026, closed)`, the first Desk. Do not start work in an archived chat; ask the Desk.
 
 ## Where to see it
 
@@ -56,7 +63,7 @@ Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026). Do not start wo
 |---|---|---|
 | `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | done; spec joined 10 Dec 2026 16:15 IST |
 | `T02-build-v1.8.0-cp1` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:20 IST |
-| `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | written, waiting for yes |
+| `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | started 10 Dec 2026 16:21 IST |
 
 ## Coming after that
 
