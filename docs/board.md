@@ -4,11 +4,16 @@ Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:2
 
 ## Your next step
 
-**Choose how to test v1.8.0** (pop-up in the Desk). Your three test steps issue real bill numbers
-(INV/26-27/001 and 002), and a phone can only reach the app after it goes live. So the Desk asks how you want to
-test before anything goes live.
+**Add the v1.7.1 tag on GitHub, then tell the Desk "tag done".** On github.com/dicksonpjo-sys/quote-desk:
+Releases → Draft a new release → Choose a tag: type `v1.7.1` → Target: commit `4b36c5d` → title "v1.7.1 backup"
+→ Publish. Then the Desk checks the tag and merges v1.8.0 into `main` (= live).
 
 For the next Desk:
+- 11 Dec 2026 01:02 IST: Dickson chose (pop-up) "Go live, test without Issue": merge = live, then on his phone: open the app,
+  Settings → GST & final bills, a draft from a real Approved quote, its draft PDF, Delete draft. No real number used.
+  Tag v1.7.1 push refused (git 403; GitHub API route denied by the auto-mode check: do not retry by other routes).
+  Dickson chose to add the tag himself. On "tag done": check `git ls-remote --tags origin` shows v1.7.1 at 4b36c5d,
+  merge `origin/build-v1.8.0` into main (--no-ff), checks, push, write T03/T04 Results, build-log, handoff, archive Build.
 - 10 Dec 2026 17:01 IST: Build CP3 reported (e91b7b7, ~17:05 IST). Desk full re-run on a clean clone (main is an
   ancestor): syntax OK, logic 152/0, screens 74 PASS, drive simulation all 6 sections PASS incl. FINAL BILL TEST:
   matches. Version 1.8.0 in APP_VERSION, CACHE, 7 ?v=. Zip of v1.7.1 (4b36c5d, 60 files, APP_VERSION 1.7.1) sent to
