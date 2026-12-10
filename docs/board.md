@@ -4,10 +4,17 @@ Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:2
 
 ## Your next step
 
-**Wait for the Build chat to report checkpoint 3** (the final bill PDF and release prep). Nothing needed from
-you now. When it reports, the Desk re-runs the checks, makes your v1.7.1 backup zip, and sends you the test steps.
+**Choose how to test v1.8.0** (pop-up in the Desk). Your three test steps issue real bill numbers
+(INV/26-27/001 and 002), and a phone can only reach the app after it goes live. So the Desk asks how you want to
+test before anything goes live.
 
 For the next Desk:
+- 10 Dec 2026 17:01 IST: Build CP3 reported (e91b7b7, ~17:05 IST). Desk full re-run on a clean clone (main is an
+  ancestor): syntax OK, logic 152/0, screens 74 PASS, drive simulation all 6 sections PASS incl. FINAL BILL TEST:
+  matches. Version 1.8.0 in APP_VERSION, CACHE, 7 ?v=. Zip of v1.7.1 (4b36c5d, 60 files, APP_VERSION 1.7.1) sent to
+  Dickson; tag v1.7.1 NOT pushed yet (do it right before the merge). Build chat reports two answers Dickson gave it:
+  client with no state = other state (IGST); Draft PDF cannot be saved to Drive. Open point raised to Dickson: rows
+  1-3 issue real numbers 001/002 on live data, and there is no phone preview before merge.
 - 10 Dec 2026 16:51 IST: Build CP2 reported (9be1e9f, 16:30 IST). Desk re-run on a clean clone with main merged in
   (main was NOT an ancestor: Desk pages only): syntax OK, logic 152/0, screens 60 PASS, drive simulation all PASS
   incl. FINAL BILL TEST: matches. Dickson (pop-up ~16:50 IST): screenshots look right; **Issue blocked while studio
@@ -52,7 +59,7 @@ For the next Desk:
 | Chat | State | Doing |
 |---|---|---|
 | `Quote Desk · Desk` | open | Start here, always. Screenshots and doubts go here too |
-| `Quote Desk · Build v1.8.0` | open | Building CP3 (card T04) on `build-v1.8.0` |
+| `Quote Desk · Build v1.8.0` | open, done | CP3 reported; idle until the merge, then archive |
 
 Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · Desk (10 Dec 2026, closed)`, the first Desk (archived 16:22 IST). Do not start work in an archived chat; ask the Desk.
 
@@ -73,7 +80,7 @@ Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · 
 | `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | done; spec joined 10 Dec 2026 16:15 IST |
 | `T02-build-v1.8.0-cp1` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:20 IST |
 | `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:51 IST |
-| `T04-build-v1.8.0-cp3` | `Quote Desk · Build v1.8.0` | started 10 Dec 2026 16:51 IST |
+| `T04-build-v1.8.0-cp3` | `Quote Desk · Build v1.8.0` | reported; re-run passed 17:01 IST; started 10 Dec 2026 16:51 IST |
 
 ## Coming after that
 
