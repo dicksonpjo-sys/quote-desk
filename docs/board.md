@@ -4,11 +4,15 @@ Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:2
 
 ## Your next step
 
-**Open `Quote Desk · Build v1.8.0` and answer its pop-up.** It asks what the bill page's PDF button should
-do during checkpoint 2 (the final bill PDF comes in checkpoint 3). Pick its recommended option unless you want
-otherwise. Then it builds on; the Desk re-runs the checks and shows you its screenshots when it reports.
+**Wait for the Build chat to report checkpoint 3** (the final bill PDF and release prep). Nothing needed from
+you now. When it reports, the Desk re-runs the checks, makes your v1.7.1 backup zip, and sends you the test steps.
 
 For the next Desk:
+- 10 Dec 2026 16:51 IST: Build CP2 reported (9be1e9f, 16:30 IST). Desk re-run on a clean clone with main merged in
+  (main was NOT an ancestor: Desk pages only): syntax OK, logic 152/0, screens 60 PASS, drive simulation all PASS
+  incl. FINAL BILL TEST: matches. Dickson (pop-up ~16:50 IST): screenshots look right; **Issue blocked while studio
+  GSTIN is empty**; yes to CP3. Card T04 written and sent. T03's Result to be written on the card after the release
+  merge (the Build branch holds the card's report; avoids a merge clash).
 - 10 Dec 2026 16:22 IST: second Desk started. Tidy pass: Build chat is blocked on a pop-up for Dickson (PDF
   button during CP2); no CP2 commit yet (`build-v1.8.0` still at CP1 `c5bd0d8`). Build chat told by message that
   this session is the Desk now and to report here. First Desk archived (work on `main`). Old branches
@@ -40,7 +44,7 @@ For the next Desk:
 
 ## Waiting on you
 
-1. The Build chat's pop-up: what the bill page's PDF button does during CP2 (open `Quote Desk · Build v1.8.0`).
+1. Nothing right now.
 2. Before review row 1 of CP3: type the studio GSTIN and legal name in Settings → GST & final bills (never in the code).
 
 ## The chats
@@ -48,7 +52,7 @@ For the next Desk:
 | Chat | State | Doing |
 |---|---|---|
 | `Quote Desk · Desk` | open | Start here, always. Screenshots and doubts go here too |
-| `Quote Desk · Build v1.8.0` | waiting on Dickson | CP2 (card T03) on `build-v1.8.0`; asks one pop-up |
+| `Quote Desk · Build v1.8.0` | open | Building CP3 (card T04) on `build-v1.8.0` |
 
 Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · Desk (10 Dec 2026, closed)`, the first Desk (archived 16:22 IST). Do not start work in an archived chat; ask the Desk.
 
@@ -68,9 +72,10 @@ Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · 
 |---|---|---|
 | `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | done; spec joined 10 Dec 2026 16:15 IST |
 | `T02-build-v1.8.0-cp1` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:20 IST |
-| `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | started 10 Dec 2026 16:21 IST |
+| `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:51 IST |
+| `T04-build-v1.8.0-cp3` | `Quote Desk · Build v1.8.0` | started 10 Dec 2026 16:51 IST |
 
 ## Coming after that
 
-CP2 (screens) and CP3 (PDF + release) of v1.8.0, each with Dickson's review; tag v1.7.1 + zip for Dickson; merge = live.
+CP3 (PDF + release) of v1.8.0 with Dickson's review; tag v1.7.1 + zip for Dickson; merge = live.
 The full list is in `docs/build-plan.md`.
