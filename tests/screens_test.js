@@ -15,7 +15,8 @@ const srv = http.createServer((q, r) => {
 (async () => {
   await new Promise(r => srv.listening ? r() : srv.once('listening', r));
   const port = srv.address().port;
-  const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 390, height: 844 } });
+  const b = await chromium.launch(); const SHOTS = process.env.SHOTS; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  const pg = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   const errs = []; pg.on('pageerror', e => errs.push(String(e)));
   pg.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
   let fail = 0; const ok = (name, cond, extra = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' ' + extra)); if (!cond) fail++; };
@@ -83,6 +84,51 @@ const srv = http.createServer((q, r) => {
   await pg.evaluate(() => ACT.projpdf()); await pg.waitForTimeout(3500);
   ok('project PDF builds with every quote', await pg.evaluate(() => document.querySelectorAll('#viewer [data-pg]').length >= 2 && /Project statement/.test(lastPdf.name)));
   await pg.evaluate(() => ACT.closeviewer());
+  // v1.8.0 CP2: final bills (synthetic quote only; the GSTIN is made up)
+  const shot = async n => { await pg.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove())); if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, n + '.png') }); };
+  const txt = () => pg.evaluate(() => document.body.innerText);
+  const fb = await pg.evaluate(() => {
+    ensureGst(store.settings); store.settings.gst.gstin = '32ABCDE1234F1Z5'; store.settings.gst.legalName = 'Sample Studio Pvt Ltd'; touchS();
+    const mk = (name, status) => { const q = createProject(store, { name, client: 'Sample Client Pvt Ltd', templateId: store.settings.templates.find(t => (t.kind || 'quote') === 'quote').id }); q.status = status; q.sections[0].name = 'Initial Bill'; q.sections[0].lines = [newLine('Roto and comp', 'lump', '', '', '100000')]; q.sections.push(newSection('Additional Bill A')); q.sections[1].lines = [newLine('Extra shots', 'lump', '', '', '50000')]; store.projects.push(q); return q.id; };
+    return { ok: mk('Sample Film', 'Approved'), draft: mk('Sample Draft Quote', 'Draft') };
+  });
+  await pg.evaluate(() => { ui.q = ''; go({ name: 'start' }); }); await pg.waitForTimeout(200);
+  ok('start screen: three cards', await pg.evaluate(() => document.querySelectorAll('.startcard').length === 3 && /Final Bills/.test(document.body.innerText)));
+  await shot('01-start-three-cards');
+  await pg.evaluate(() => ACT.kind({ dataset: { v: 'invoice' } })); await pg.waitForTimeout(200);
+  ok('final bills list (empty)', await pg.evaluate(() => /No final bills yet/.test(document.body.innerText) && !document.querySelector('.fab')));
+  await pg.evaluate(id => { ui.kind = 'quote'; ui.tab = 'quote'; go({ name: 'project', id, kind: 'quote' }); }, fb.draft); await pg.waitForTimeout(200);
+  ok('quote page, not approved: grey line, no button', await pg.evaluate(() => /can be made once the quote is Approved/.test(document.body.innerText) && !document.querySelector('[data-act=mkinv]')));
+  await pg.evaluate(id => { go({ name: 'project', id, kind: 'quote' }); }, fb.ok); await pg.waitForTimeout(200);
+  ok('quote page, approved: Final bills card with Make final bill', await pg.evaluate(() => /FINAL BILLS/i.test(document.body.innerText) && !!document.querySelector('[data-act=mkinv]')));
+  await pg.evaluate(() => ACT.mkinv()); await pg.waitForTimeout(150);
+  ok('Make final bill sheet: both bills ticked, taxable 1,50,000', await pg.evaluate(() => document.querySelectorAll('#sheet [data-mk]:checked').length === 2 && /1,50,000/.test(document.getElementById('mktot').textContent)));
+  await shot('02-make-final-bill-sheet');
+  await pg.evaluate(() => ACT.mkdo()); await pg.waitForTimeout(250);
+  ok('draft bill page (same state): CGST + SGST, grand 1,77,000, words', await pg.evaluate(() => { const t = document.body.innerText; return route.name === 'invoice' && curP().supply === 'intra' && /CGST @ 9%/.test(t) && /SGST @ 9%/.test(t) && document.querySelector('[data-show="iig:x"]').hidden && !document.querySelector('[data-show="icg:x"]').hidden && /1,77,000/.test(t) && /Rupees One Lakh Seventy Seven Thousand Only/.test(t); }));
+  await pg.evaluate(() => { const i = document.getElementById('b_gstin'); i.value = '29ABCDE1234F1Z5'; i.dispatchEvent(new Event('input', { bubbles: true })); const a = document.getElementById('b_addr'); a.value = '12 Sample Road\nBengaluru'; a.dispatchEvent(new Event('input', { bubbles: true })); const st = document.getElementById('b_state'); st.value = 'Karnataka'; st.dispatchEvent(new Event('change', { bubbles: true })); });
+  await pg.waitForTimeout(150);
+  ok('draft bill page (other state): IGST 18%, CGST hidden', await pg.evaluate(() => /IGST @ 18%/.test(document.body.innerText) && document.querySelector('[data-show="icg:x"]').hidden && !document.querySelector('[data-show="iig:x"]').hidden && curP().supply === 'inter' && curP().totals.igst === 27000));
+  await shot('03-final-bill-draft');
+  ok('draft: PDF button is greyed', await pg.evaluate(() => document.querySelector('.bottombar button').disabled));
+  ok('quote page shows the bill as in draft', await pg.evaluate(() => { const id = curP().quoteId; go({ name: 'project', id, kind: 'quote' }); return /in draft bill/.test(document.body.innerText) && /Draft/.test(document.getElementById('finalbills').innerText); }));
+  const invId = await pg.evaluate(() => store.projects.find(x => kindOf(x) === 'invoice').id);
+  await pg.evaluate(id => go({ name: 'invoice', id, kind: 'quote', from: curP().id }), invId); await pg.waitForTimeout(150);
+  await pg.evaluate(() => { const inv = curP(); issueInvoice(store, inv); touchP(inv); render(); }); await pg.waitForTimeout(150);
+  ok('issued bill page: number, locked fields, Cancel bill', await pg.evaluate(() => /INV\/26-27\/001/.test(document.body.innerText) && [...document.querySelectorAll('main [data-bind]')].every(x => x.disabled) && !!document.querySelector('[data-act=cancelinv]') && !document.querySelector('[data-act=issueinv]')));
+  await shot('04-final-bill-issued');
+  await pg.evaluate(() => ACT.cancelinv()); await pg.waitForTimeout(100);
+  await pg.evaluate(() => ACT.cancelinvdo()); // no reason: refused
+  ok('cancel needs a reason', await pg.evaluate(() => curP().status === 'Issued' && !!document.getElementById('cancelreason')));
+  await pg.evaluate(() => { document.getElementById('cancelreason').value = 'Wrong client details'; ACT.cancelinvdo(); }); await pg.waitForTimeout(150);
+  ok('cancelled bill page: reason shown, number kept, read-only', await pg.evaluate(() => /Cancelled/.test(document.body.innerText) && /Wrong client details/.test(document.body.innerText) && /INV\/26-27\/001/.test(document.body.innerText) && !document.querySelector('[data-act=cancelinv]')));
+  await pg.evaluate(() => ACT.back()); await pg.waitForTimeout(150);
+  ok('back from the bill returns to its quote, bill free again', await pg.evaluate(() => route.name === 'project' && !/billed ·/.test(document.getElementById('totals').innerText)));
+  await pg.evaluate(() => ACT.kind({ dataset: { v: 'invoice' } })); await pg.waitForTimeout(150);
+  ok('final bills list with a bill', await pg.evaluate(() => document.querySelectorAll('#plist [data-act=openinv]').length === 1 && /Cancelled/.test(document.getElementById('plist').innerText)));
+  await pg.evaluate(() => go({ name: 'settings', kind: 'quote' })); await pg.waitForTimeout(250);
+  ok('settings: GST & final bills card', await pg.evaluate(() => { const d = [...document.querySelectorAll('details.acc')].find(x => /GST & final bills/.test(x.innerText)); d.open = true; return !!d && !!document.getElementById('g_rate') && document.getElementById('g_rate').value === '18'; }));
+  await pg.evaluate(() => { store.projects = store.projects.filter(x => x.name !== 'Sample Film' && x.name !== 'Sample Draft Quote' && kindOf(x) !== 'invoice'); });
   await pg.evaluate(() => go({ name: 'settings', kind: 'quote' })); await pg.waitForTimeout(300);
   ok('settings', await pg.evaluate(() => /Google Drive/.test(document.body.innerText)));
   ok('no page or console errors', errs.length === 0, JSON.stringify(errs));

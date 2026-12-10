@@ -70,8 +70,8 @@ const PAY_STATUSES = ['Pending', 'Partial', 'Paid'];
 
 /* ---------------- GST (v1.8.0) ---------------- */
 /* GST state / UT codes as on the GST portal's state code list (services.gst.gov.in, "State Code" list).
-   TO VERIFY: written from memory by the Build chat, because the GST/CBIC sites were not reachable from the
-   build environment (10 Dec 2026). Codes 25 and 28 are retired and not listed. */
+   Checked against public GST state code lists (Tally, ClearTax, Zoho), 10 Dec 2026; CBIC not reachable.
+   Codes 25 and 28 are retired and not listed. */
 const GST_STATES = [
   ['Jammu and Kashmir', '01'], ['Himachal Pradesh', '02'], ['Punjab', '03'], ['Chandigarh', '04'], ['Uttarakhand', '05'],
   ['Haryana', '06'], ['Delhi', '07'], ['Rajasthan', '08'], ['Uttar Pradesh', '09'], ['Bihar', '10'], ['Sikkim', '11'],

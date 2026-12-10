@@ -367,6 +367,33 @@ async def main():
         check('receipts: Settings says where payments come from', '2 receipts' in await A.evaluate("document.body.innerText"), True)
         check('receipts: no page errors', errs, [])
         print('RECEIPTS TEST', 'FAILED' if len(fails) > nb else 'PASSED')
+
+        # ---- v1.8.0: final bills (invoices) across devices ----
+        nb = len(fails)
+        idxq = lambda: [q['project'] for q in json.loads(idx_files()[0]['content'])['quotes']]
+        await A.evaluate("""(() => { const q = createProject(store, { name: 'FB quote', client: 'FB Client', templateId: 'tpl_film' }); q.status = 'Approved'; q.sections[0].lines = [newLine('Work', 'lump', '', '', '100000')]; q.sections.push(newSection('Extra')); q.sections[1].lines = [newLine('More', 'lump', '', '', '40000')]; store.projects.push(q); saveLocal(store);
+          const d = createInvoice(store, q, [q.sections[0].id]); store.projects.push(d); touchP(d); saveLocal(store); window.__fbq = q.id; window.__fbd = d.id; })()""")
+        await sync(A); await sync(V2)
+        got = await V2.evaluate("(() => store.projects.filter(p => kindOf(p) === 'invoice').map(p => [p.status, p.seq, p.items.length]))()")
+        check('final bill: owner draft reaches the Editor phone, no number', got, [['Draft', None, 1]])
+        ids = await V2.evaluate("(() => { const d = store.projects.find(p => kindOf(p) === 'invoice'); go({ name: 'invoice', id: d.id, kind: 'invoice' }); return d.id; })()")
+        await V2.evaluate("(id) => issueFlow(id)", ids); await V2.wait_for_timeout(2500)
+        no1 = await V2.evaluate("(id) => { const d = store.projects.find(x => x.id === id); return [d.status, invoiceNo(store, d)]; }", ids)
+        check('final bill: the Editor issues it and gets 001', (no1[0], no1[1].endswith('/001')), ('Issued', True))
+        await A.evaluate("""(() => { const q = store.projects.find(p => p.id === window.__fbq); const d = createInvoice(store, q, [q.sections[1].id]); store.projects.push(d); touchP(d); saveLocal(store); window.__fbd2 = d.id; go({ name: 'invoice', id: d.id, kind: 'invoice' }); })()""")
+        await A.evaluate("() => issueFlow(window.__fbd2)"); await A.wait_for_timeout(2500)
+        got = await A.evaluate("(() => store.projects.filter(p => kindOf(p) === 'invoice').map(p => [p.status, invoiceNo(store, p).split('/')[2]]).sort())()")
+        check('final bill: the owner issues another and gets 002, not 001 (synced first)', got, [['Issued', '001'], ['Issued', '002']])
+        await sync(Dv)
+        got = await Dv.evaluate("[store.projects.filter(p => kindOf(p) === 'invoice' && p.status === 'Issued').length, canIssueNow()]")
+        check('final bill: View only account sees both, cannot issue', got, [2, False])
+        await sync(A)
+        check('final bill: Studio Console index has no final bills', ('FB quote' in idxq(), all(q['kind'] in ('quote', 'supervision') for q in json.loads(idx_files()[0]['content'])['quotes'])), (True, True))
+        await V2.evaluate("(id) => Drive.savePdf('INV-FB.pdf', 'VFX-FB quote folder', new Uint8Array([37,80,68,70]))", ids)
+        pf = [f for f in DRIVE.values() if f['name'] == 'INV-FB.pdf'][0]
+        check('final bill: PDF is saved into the quote folder', DRIVE[pf['parents'][0]]['name'], 'VFX-FB quote folder')
+        check('final bill: no page errors', errs, [])
+        print('FINAL BILL TEST', 'FAILED' if len(fails) > nb else 'PASSED')
         await b.close()
         if fails: sys.exit(1)
 try: asyncio.run(main())

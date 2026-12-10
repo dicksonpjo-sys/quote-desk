@@ -4,7 +4,7 @@
 let store;
 let route = { name: 'start' };
 const ui = { cat: 'All', q: '', status: 'All', tab: 'quote', kind: 'quote', sort: (() => { try { return localStorage.getItem('vfxq.sort') || 'updated'; } catch { return 'updated'; } })() };
-const KIND = { quote: { name: 'Project Quotes', one: 'quote', New: 'New quote' }, supervision: { name: 'On-Site Supervision', one: 'bill', New: 'New bill' } };
+const KIND = { invoice: { name: 'Final Bills', one: 'bill', New: '' }, quote: { name: 'Project Quotes', one: 'quote', New: 'New quote' }, supervision: { name: 'On-Site Supervision', one: 'bill', New: 'New bill' } };
 let syncState = 'local';
 const $app = () => document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,7 +33,7 @@ function persist() {
 }
 /* View only accounts (v1.3.1): quotes open and PDFs preview, nothing can be changed. */
 const readOnly = () => Drive.isConnected() && store.meta.syncMode === 'view';
-const VIEW_OK = new Set(['opengroup', 'projpdf', 'expandall', 'viewver', 'compare', 'back', 'cat', 'closesheet', 'closeviewer', 'confirmok', 'connect', 'disconnect', 'drivebackups', 'export', 'kind', 'open', 'pdf', 'allpages', 'reauth', 'sharepdf', 'syncnow', 'syncpill', 'tab']);
+const VIEW_OK = new Set(['opengroup', 'projpdf', 'expandall', 'viewver', 'compare', 'back', 'cat', 'closesheet', 'closeviewer', 'confirmok', 'connect', 'disconnect', 'drivebackups', 'export', 'kind', 'open', 'openinv', 'openq', 'pdf', 'allpages', 'reauth', 'sharepdf', 'syncnow', 'syncpill', 'tab']);
 function touchP(p) { p.updatedAt = nowISO(); persist(); }
 function touchS() { store.settings.updatedAt = nowISO(); persist(); }
 
@@ -142,6 +142,18 @@ function calc(key) {
     case 'ppend': return rs(Math.max(0, projectValue(p) - projectReceived(p)));
     case 'pvalid': return fmtDate(validTill(p));
     case 'pno': return quoteNo(store, p);
+    case 'ino': return invoiceNo(store, p) === 'Draft' ? 'Draft · number given when issued' : invoiceNo(store, p);
+    case 'itx': return inr2(p.totals.taxable);
+    case 'icg': return inr2(p.totals.cgst);
+    case 'isg': return inr2(p.totals.sgst);
+    case 'iig': return inr2(p.totals.igst);
+    case 'ird': return (p.totals.roundOff > 0 ? '+ ' : '− ') + inr2(Math.abs(p.totals.roundOff));
+    case 'igr': return rs(p.totals.grand);
+    case 'iwords': return amountInWords(p.totals.grand);
+    case 'ilcg': return `CGST @ ${rateHalf(p)}%`;
+    case 'ilsg': return `SGST @ ${rateHalf(p)}%`;
+    case 'ilig': return `IGST @ ${num(p.gstRate)}%`;
+    case 'isup': return p.supply === 'intra' ? `Same state: CGST ${rateHalf(p)}% + SGST ${rateHalf(p)}%` : `Other state: IGST ${num(p.gstRate)}%`;
     case 'hint': {
       const l = sec?.lines.find(x => x.id === b); if (!l || l.type !== 'rate' || !l.desc.trim()) return '';
       const h = rateHistory(store, l.desc, p.category, p.id);
@@ -157,6 +169,9 @@ function refresh() {
     const [k, id] = el.dataset.show.split(':'); const p = curP(); const sec = p && secOf(p, id);
     if (k === 'durwarn') el.hidden = !(sec && sameDurWarning(sec));
     if (k === 'disc') el.hidden = !(sec && secDiscount(sec) !== 0);
+    if (k === 'icg') el.hidden = !(p && p.supply === 'intra');
+    if (k === 'iig') el.hidden = !(p && p.supply !== 'intra');
+    if (k === 'ird') el.hidden = !(p && p.totals && p.totals.roundOff !== 0);
   });
 }
 
@@ -166,6 +181,7 @@ function target(path) {
   switch (parts[0]) {
     case 'p': return { obj: p, key: parts[1], scope: 'p' };
     case 'pdf': return { obj: p.pdf, key: parts[1], scope: 'p' };
+    case 'buyer': return { obj: p.buyer, key: parts[1], scope: 'p' };
     case 'sec': return { obj: secOf(p, parts[1]), key: parts[2], scope: 'p' };
     case 'pay': return { obj: secOf(p, parts[1]).pay, key: parts[2], scope: 'p' };
     case 'ln': return { obj: secOf(p, parts[1]).lines.find(l => l.id === parts[2]), key: parts[3], scope: 'p' };
@@ -182,10 +198,12 @@ function target(path) {
 function applyBind(el) {
   if (readOnly()) return;
   const t = target(el.dataset.bind); if (!t || !t.obj) return;
+  const cp = curP(); if (t.scope === 'p' && cp && kindOf(cp) === 'invoice' && cp.status !== 'Draft') return; // issued and cancelled bills are locked
   let v = el.type === 'checkbox' ? el.checked : el.value;
   if (el.dataset.lines !== undefined) v = String(v).split('\n').map(x => x.trim()).filter(Boolean);
   if (el.dataset.int !== undefined) v = num(v);
   t.obj[t.key] = v;
+  if (t.scope === 'p' && cp && kindOf(cp) === 'invoice') recalcInvoice(store, cp);
   if (t.scope === 'p') touchP(curP()); else touchS();
 }
 
@@ -253,11 +271,13 @@ VIEWS.start = () => {
     right: `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Settings">${I.gear}</button>`,
     body: `<div class="start-h"><img src="logo.png" alt="VishwaaFX Visual Effects Studio"><h1>What are you preparing?</h1></div>
       ${card('quote', 'Project Quote', 'VFX work for a film, series or ad: initial bill, additional bills, cost breakdown.', I.film)}
-      ${card('supervision', 'On-Site Supervision', 'Shoot days on set, travel, fuel and food. Paid to a separate bank account.', I.cam)}`
+      ${card('supervision', 'On-Site Supervision', 'Shoot days on set, travel, fuel and food. Paid to a separate bank account.', I.cam)}
+      ${invoiceStartCard(live)}`
   };
 };
 
 VIEWS.home = () => {
+  if (ui.kind === 'invoice') return VIEWS.invoices();
   const k = ui.kind;
   const live = store.projects.filter(p => !p.deleted && kindOf(p) === k);
   const cats = ['All', ...store.settings.categories];
@@ -292,6 +312,7 @@ VIEWS.home = () => {
 };
 
 function homeList() {
+  if (ui.kind === 'invoice') return invoiceList();
   const q = ui.q.trim().toLowerCase();
   const match = p => kindOf(p) === ui.kind && (ui.kind === 'supervision' || ui.cat === 'All' || p.category === ui.cat)
     && (ui.status === 'All' || p.status === ui.status)
@@ -476,7 +497,7 @@ VIEWS.project = () => {
 
 const TABS = {};
 TABS.quote = p => {
-  if (kindOf(p) === 'supervision') return supTab(p);
+  if (kindOf(p) === 'supervision') return supTab(p) + finalBillsCard(p);
   const tiers = p.mode === 'tiers';
   return `<div class="lbl">${tiers ? 'Quality options' : 'Bills'}</div>
     <div class="row"><div class="seg small grow">
@@ -484,12 +505,13 @@ TABS.quote = p => {
       <button class="${tiers ? 'on' : ''}" data-act="mode" data-v="tiers">Quality options</button></div></div>
     ${p.sections.map((sec, i) => secCard(p, sec, i)).join('')}
     <button class="btn block" data-act="addsec">${I.plus}${tiers ? 'Add option' : p.sections.length ? 'Add Additional Bill ' + billLetter(p.sections.length - 1) : 'Add Initial Bill'}</button>
-    ${p.sections.length ? totalsCard(p) : ''}`;
+    ${p.sections.length ? totalsCard(p) : ''}${finalBillsCard(p)}`;
 };
 /* "Totals & payments" summary at the end of the Quote tab (v1.4.0) */
 function totalsCard(p) {
   const tiers = p.mode === 'tiers';
-  const rows = p.sections.map((sec, i) => `<div class="totrow"><span>${esc(secTitle(p, i))}${tiers && p.selectedTier === sec.id ? ' · approved' : ''}</span><span class="money" data-calc="snet:${sec.id}"></span></div>`).join('');
+  const billed = billedMap(store, p);
+  const rows = p.sections.map((sec, i) => `<div class="totrow"><span>${esc(secTitle(p, i))}${tiers && p.selectedTier === sec.id ? ' · approved' : ''}${billedTag(store, billed.get(sec.id))}</span><span class="money" data-calc="snet:${sec.id}"></span></div>`).join('');
   return `<div class="lbl">Totals & payments</div>
     <section class="card stack" id="totals">${rows}
       <div class="totrow net"><span>${tiers ? (p.selectedTier ? 'Approved option' : 'Highest option') : 'Project total'} · excl. GST</span><span class="money" data-calc="ptotal"></span></div>
@@ -861,7 +883,8 @@ VIEWS.templates = () => {
 
 /* ================= ACTIONS ================= */
 ACT.back = () => {
-  const up = { project: 'home', new: 'home', home: 'start', settings: 'start', blocks: 'settings', templates: 'settings' }[route.name] || 'start';
+  if (route.name === 'invoice' && route.from && store.projects.some(x => x.id === route.from)) { const q = store.projects.find(x => x.id === route.from); ui.kind = kindOf(q); ui.tab = 'quote'; return go({ name: 'project', id: q.id, kind: ui.kind }); }
+  const up = { project: 'home', invoice: 'home', new: 'home', home: 'start', settings: 'start', blocks: 'settings', templates: 'settings' }[route.name] || 'start';
   go({ name: up, kind: ui.kind });
 };
 ACT.go = el => go({ name: el.dataset.r, kind: ui.kind });
@@ -1340,6 +1363,186 @@ async function saveToDrive(out, quiet) {
   } catch (e) { toast('Drive save failed: ' + e.message, 4000); }
 }
 
+
+
+/* ================= FINAL BILLS (v1.8.0, checkpoint 2: screens) ================= */
+const rateHalf = p => String(+(num(p.gstRate) / 2).toFixed(2));
+const invMeta = inv => inv.status === 'Draft' ? 'Draft' : invoiceNo(store, inv);
+const invsOf = q => store.projects.filter(x => !x.deleted && kindOf(x) === 'invoice' && x.quoteId === q.id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+/* small tag on a quote bill row: which final bill has it */
+function billedTag(st, inv) {
+  if (!inv) return '';
+  return ` <span class="tag">${inv.status === 'Draft' ? 'in draft bill' : 'billed · ' + esc(invoiceNo(st, inv))}</span>`;
+}
+function invoiceStartCard(live) {
+  const list = live.filter(p => kindOf(p) === 'invoice'), fy = fyOf(todayStr());
+  const issued = list.filter(p => p.status === 'Issued' && p.fy === fy).reduce((a, p) => a + num(p.totals?.grand), 0);
+  return `<button class="startcard" data-act="kind" data-v="invoice">
+      <span class="sc-ic">${I.pdf}</span>
+      <span class="sc-t"><b>Final Bills</b><small>Tax invoices with GST, made from approved quotes.</small>
+      <span class="sc-meta">${list.length} ${list.length === 1 ? 'bill' : 'bills'} · ${rs(issued)} issued this year</span></span>
+      <span class="chev">›</span></button>`;
+}
+function invoiceList() {
+  const q = ui.q.trim().toLowerCase();
+  const list = store.projects.filter(p => !p.deleted && kindOf(p) === 'invoice'
+    && (!q || (p.name + ' ' + p.client + ' ' + (p.buyer?.name || '') + ' ' + invMeta(p) + ' ' + p.quoteNo).toLowerCase().includes(q)))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  return list.length ? list.map(p => `<div class="pcard" data-act="openinv" data-id="${p.id}" role="button" tabindex="0">
+      <div class="top"><h3>${esc(invMeta(p))}</h3><span class="pill ${p.status}">${p.status}</span></div>
+      <div class="client">${esc(p.name)}${p.client ? ' · ' + esc(p.client) : ''}</div>
+      <div class="foot"><div class="client">From ${esc(p.quoteNo)} · ${fmtDate(p.date)}</div><div class="val money">${rs(p.totals?.grand)}<small>incl. GST</small></div></div></div>`).join('')
+    : `<div class="card empty"><b>${ui.q ? 'No matching bills' : 'No final bills yet'}</b>${ui.q ? 'Try another search.' : 'Open an approved quote and tap “Make final bill”.'}</div>`;
+}
+VIEWS.invoices = () => {
+  const live = store.projects.filter(p => !p.deleted && kindOf(p) === 'invoice'), fy = fyOf(todayStr());
+  const issued = live.filter(p => p.status === 'Issued' && p.fy === fy);
+  const body = `<section class="band"><div><div class="eyebrow">Issued this year · incl. GST</div><div class="band-total money">${rs(issued.reduce((a, p) => a + num(p.totals.grand), 0))}</div></div>
+      <div class="stats"><div class="stat"><b>${issued.length}</b><span>Issued</span></div><div class="stat"><b>${live.filter(p => p.status === 'Draft').length}</b><span>Drafts</span></div><div class="stat"><b>${live.filter(p => p.status === 'Cancelled').length}</b><span>Cancelled</span></div></div></section>
+    <div class="search"><input type="search" id="q" placeholder="Search number, project, client or quote no." value="${esc(ui.q)}" data-act-input="search" aria-label="Search"></div>
+    <div class="plist" id="plist">${invoiceList()}</div>`;
+  return { title: KIND.invoice.name, sub: 'VishwaaFX', body, back: true, right: `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Settings">${I.gear}</button>` };
+};
+
+/* "Final bills" card at the end of a quote's first tab */
+function finalBillsCard(p) {
+  const invs = invsOf(p), can = canMakeInvoice(p);
+  const changed = invs.filter(i => i.status === 'Issued').flatMap(i => i.items.filter(it => { const sec = p.sections.find(x => x.id === it.billId); return sec && secNet(sec) !== it.amount; }).map(it => `${esc(it.title)} changed since final bill ${esc(invoiceNo(store, i))}`));
+  return `<div class="lbl">Final bills</div><section class="card stack" id="finalbills">
+    ${invs.map(i => `<div class="list-row" data-act="openinv" data-id="${i.id}" data-from="${p.id}"><div class="grow"><b>${esc(invMeta(i))}</b><small>${fmtDate(i.date)} · ${rs(i.totals.grand)} incl. GST</small></div><span class="pill ${i.status}">${i.status}</span><span class="chev">›</span></div>`).join('')}
+    ${changed.map(c => `<div class="warnbox">${c}</div>`).join('')}
+    ${can.ok ? `<button class="btn primary" data-act="mkinv" style="justify-self:start">${I.plus}Make final bill</button>` : `<div class="muted" style="font-size:13px">${esc(can.reason)}</div>`}
+  </section>`;
+}
+ACT.openinv = el => { go({ name: 'invoice', id: el.dataset.id, kind: ui.kind, from: el.dataset.from || null }); };
+ACT.openq = el => { const q = store.projects.find(x => x.id === el.dataset.id); if (!q) return toast('That quote is no longer here.'); ui.kind = kindOf(q); ui.tab = 'quote'; go({ name: 'project', id: q.id, kind: ui.kind }); };
+
+/* tick sheet: Make final bill (new) and Change bills (existing draft) */
+function tickSheet(q, ticked, billed, title, okAct, okLabel) {
+  const items = invoiceItemsFor(q);
+  const rows = items.map(it => { const b = billed.get(it.billId); return `<label class="check" style="justify-content:space-between;width:100%"><span><input type="checkbox" data-mk="${it.billId}" data-amt="${it.amount}" ${ticked.includes(it.billId) ? 'checked' : ''}> ${esc(it.title)}${b ? ` <span class="tag">already on ${esc(invMeta(b))}</span>` : ''}</span><span class="money">${rs(it.amount)}</span></label>`; }).join('');
+  const none = items.length && items.every(it => billed.has(it.billId));
+  openSheet(`<h2>${esc(title)}</h2><div class="muted" style="font-size:13px">Tick the bills this final bill covers. GST is added on the amount after discount.</div>
+    ${none ? '<div class="infobox">Every bill of this quote is already on a final bill. You can still tick one.</div>' : ''}
+    <div class="stack">${rows}</div>
+    <div class="totrow net"><span>Taxable value</span><span class="money" id="mktot"></span></div>
+    <div class="acts"><button class="btn" data-act="closesheet">Cancel</button><button class="btn primary" data-act="${okAct}">${esc(okLabel)}</button></div>`);
+  mkTotal();
+}
+function mkTotal() { const t = document.getElementById('mktot'); if (t) t.textContent = rs([...document.querySelectorAll('#sheet [data-mk]')].filter(x => x.checked).reduce((a, x) => a + num(x.dataset.amt), 0)); }
+document.addEventListener('change', e => { if (e.target.matches('#sheet [data-mk]')) mkTotal(); });
+const tickedIds = () => [...document.querySelectorAll('#sheet [data-mk]')].filter(x => x.checked).map(x => x.dataset.mk);
+ACT.mkinv = () => {
+  const q = curP(); const can = canMakeInvoice(q); if (!can.ok) return toast(can.reason);
+  const billed = billedMap(store, q);
+  tickSheet(q, invoiceItemsFor(q).filter(it => !billed.has(it.billId)).map(it => it.billId), billed, 'Make final bill', 'mkdo', 'Create draft');
+};
+ACT.mkdo = () => {
+  const q = curP(), ids = tickedIds(); if (!ids.length) return toast('Tick at least one bill.');
+  const inv = createInvoice(store, q, ids); if (!inv) return toast('A final bill cannot be made from this quote yet.');
+  store.projects.push(inv); persist(); closeSheet(); toast('Draft final bill created. Nothing is numbered yet.');
+  go({ name: 'invoice', id: inv.id, kind: ui.kind, from: q.id });
+};
+ACT.chginv = () => {
+  const inv = curP(), q = store.projects.find(x => x.id === inv.quoteId); if (!q) return toast('The quote is no longer here.');
+  const billed = billedMap(store, q); billed.forEach((b, k) => { if (b.id === inv.id) billed.delete(k); });
+  tickSheet(q, inv.items.map(it => it.billId), billed, 'Change bills', 'chgdo', 'Apply');
+};
+ACT.chgdo = () => {
+  const inv = curP(), q = store.projects.find(x => x.id === inv.quoteId), ids = tickedIds(); if (!q || inv.status !== 'Draft') return;
+  if (!ids.length) return toast('Tick at least one bill.');
+  inv.items = invoiceItemsFor(q).filter(it => ids.includes(it.billId)); recalcInvoice(store, inv); touchP(inv); closeSheet(); render();
+};
+ACT.refinv = () => { const inv = curP(); refreshInvoice(store, inv); touchP(inv); render(); toast('Amounts re-read from the quote.'); };
+
+/* the bill page */
+const canIssueNow = () => Drive.isConnected() && !!Drive.token() && navigator.onLine && ['owner', 'shared'].includes(store.meta.syncMode);
+VIEWS.invoice = () => {
+  const inv = curP(); if (!inv || kindOf(inv) !== 'invoice') { route = { name: 'home', kind: 'invoice' }; ui.kind = 'invoice'; return VIEWS.home(); }
+  const s = ensureGst(store.settings), q = store.projects.find(x => x.id === inv.quoteId);
+  const draft = inv.status === 'Draft', dis = draft ? '' : ' disabled', b = inv.buyer || {};
+  const diff = it => { const sec = q?.sections.find(x => x.id === it.billId); return sec && secNet(sec) !== it.amount; };
+  const stateOpts = GST_STATES.map(([n]) => `<option value="${esc(n)}" ${b.state === n ? 'selected' : ''}>${esc(stateLabel(n))}</option>`).join('');
+  const body = `
+  <section class="card qhead">
+    <div class="meta"><span class="qno" data-calc="ino"></span><span class="pill ${inv.status}">${inv.status}</span></div>
+    ${inv.renumbered && inv.status !== 'Draft' ? '<div class="warnbox" style="background:var(--bad-bg);color:var(--bad)">Number changed after a clash — re-save the PDF.</div>' : ''}
+    ${inv.status === 'Cancelled' ? `<div class="warnbox" style="background:var(--bad-bg);color:var(--bad)">Cancelled${inv.cancelledAt ? ' on ' + fmtDate(inv.cancelledAt.slice(0, 10)) : ''}: ${esc(inv.cancelReason)}</div>` : ''}
+    <input class="big" type="text" id="i_name" data-bind="p:name" value="${esc(inv.name)}" aria-label="Project name"${dis}>
+    <div class="grid2"><label class="f">Bill date<input type="date" id="i_date" data-bind="p:date" value="${inv.date}"${dis}></label>
+    <div class="f">From quote<button class="btn sm" ${q ? `data-act="openq" data-id="${q.id}"` : 'disabled'} style="justify-self:start">${esc(inv.quoteNo)} ›</button></div></div>
+  </section>
+  <div class="lbl">Bill to</div>
+  <section class="card stack">
+    <label class="f">Client name<input type="text" id="b_name" data-bind="buyer:name" value="${esc(b.name || '')}"${dis}></label>
+    <label class="f">Client GSTIN<input type="text" id="b_gstin" data-bind="buyer:gstin" value="${esc(b.gstin || '')}" maxlength="15" autocapitalize="characters" style="text-transform:uppercase" placeholder="Optional"${dis}></label>
+    <label class="f">Billing address<textarea id="b_addr" data-bind="buyer:address" rows="3"${dis}>${esc(b.address || '')}</textarea></label>
+    <label class="f">State<select id="b_state" data-bind="buyer:state"${dis}><option value="" ${b.state ? '' : 'selected'}>Choose state</option>${stateOpts}</select></label>
+    <div class="infobox" data-calc="isup"></div>
+  </section>
+  <div class="lbl">Bills on this invoice</div>
+  <section class="card stack">
+    ${inv.items.map(it => `<div class="totrow"><span>${esc(it.title)}${draft && diff(it) ? ' <span class="tag">quote changed</span>' : ''}</span><span class="money">${rs(it.amount)}</span></div>`).join('') || '<div class="muted">No bills ticked.</div>'}
+    ${draft ? `<div class="row"><button class="btn sm" data-act="chginv">Change bills</button><button class="btn sm" data-act="refinv">Refresh from quote</button></div>` : ''}
+  </section>
+  <div class="lbl">GST</div>
+  <section class="card stack">
+    <label class="f">GST rate (%)<input type="text" inputmode="decimal" id="i_rate" data-bind="p:gstRate" data-int value="${esc(String(inv.gstRate))}"${dis}></label>
+    <div class="totrow"><span>Taxable value</span><span class="money">₹<span data-calc="itx"></span></span></div>
+    <div class="totrow" data-show="icg:x"><span data-calc="ilcg"></span><span class="money">₹<span data-calc="icg"></span></span></div>
+    <div class="totrow" data-show="icg:x"><span data-calc="ilsg"></span><span class="money">₹<span data-calc="isg"></span></span></div>
+    <div class="totrow" data-show="iig:x"><span data-calc="ilig"></span><span class="money">₹<span data-calc="iig"></span></span></div>
+    <div class="totrow" data-show="ird:x"><span>Round off</span><span class="money" data-calc="ird"></span></div>
+    <div class="totrow net"><span>Grand total incl. GST</span><span class="money" data-calc="igr"></span></div>
+    <div class="muted" style="font-size:12.5px" data-calc="iwords"></div>
+  </section>
+  <div class="lbl">PDF</div>
+  <section class="card stack">
+    <div class="grid2"><label class="f">Title<input type="text" id="i_title" data-bind="pdf:title" value="${esc(inv.pdf.title)}"${dis}></label>
+    <label class="f">Copy label<input type="text" id="i_copy" data-bind="pdf:copyLabel" value="${esc(inv.pdf.copyLabel)}"${dis}></label></div>
+    <label class="f">Bank account<select id="i_bank" data-bind="p:bankId"${dis}>${s.banks.map(k => `<option value="${k.id}" ${inv.bankId === k.id ? 'selected' : ''}>${esc(k.label)}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="i_sig" data-bind="pdf:showSignature" ${inv.pdf.showSignature ? 'checked' : ''}${dis}> Signature on the PDF</label>
+  </section>
+  <section class="card stack">
+    ${draft ? `${!s.gst.gstin.trim() ? '<div class="warnbox">Your studio GSTIN is empty. Add it in Settings → GST & final bills before issuing.</div>' : ''}
+      ${canIssueNow() ? '' : '<div class="infobox">Connect to issue: the number must come from the studio file.</div>'}
+      <div class="row"><button class="btn primary" data-act="issueinv"${canIssueNow() && inv.items.length ? '' : ' disabled'}>Issue</button><button class="btn danger" data-act="delinv">Delete draft</button></div>`
+    : inv.status === 'Issued' ? `<button class="btn danger" data-act="cancelinv" style="justify-self:start">Cancel bill</button>` : '<div class="muted">A cancelled bill keeps its number. Make a new final bill from the quote.</div>'}
+  </section>`;
+  return { title: invMeta(inv), sub: inv.name, back: true, body,
+    bottom: `<div class="bottombar"><div class="bottombar-in"><div class="tot"><span>Grand total incl. GST</span><b class="money" data-calc="igr"></b></div>
+      <button class="btn" disabled title="PDF comes next">${I.pdf}PDF comes next</button></div></div>` };
+};
+ACT.issueinv = () => {
+  const inv = curP(); if (!inv || inv.status !== 'Draft') return;
+  if (!canIssueNow()) return toast('Connect to issue: the number must come from the studio file.', 3500);
+  if (!inv.items.length) return toast('Tick at least one bill first.');
+  const next = `${(store.settings.gst.invPrefix || 'INV').trim()}/${fyOf(inv.date)}/${pad3(nextSeq(store, fyOf(inv.date), 'invoice'))}`;
+  confirmBox(`Issue ${next}?`, 'It cannot be edited after this. The number is given after a sync with the studio file.' + (store.settings.gst.gstin.trim() ? '' : ' Your studio GSTIN is empty in Settings.'), 'Issue', () => issueFlow(inv.id), false);
+};
+/* Sync first so the number comes from the studio file, take it, save, sync again. */
+async function issueFlow(id) {
+  for (let i = 0; i < 40 && syncing; i++) await new Promise(r => setTimeout(r, 300));
+  toast('Syncing before the number is given…');
+  await runSync();
+  if (syncState !== 'ok') return toast('Could not sync, so nothing was issued. Try again when connected.', 4000);
+  const inv = store.projects.find(x => x.id === id);
+  if (!inv || inv.deleted || inv.status !== 'Draft') { render(); return toast('This bill was changed on another device. Check it before issuing.', 4000); }
+  if (!['owner', 'shared'].includes(store.meta.syncMode)) return toast('This account cannot issue bills.', 3500);
+  issueInvoice(store, inv); touchP(inv); render(); toast(`Issued ${invoiceNo(store, inv)}.`, 3500); scheduleSync(300);
+}
+ACT.delinv = () => { const inv = curP(); confirmBox('Delete this draft?', 'The draft is removed. It has no number, so nothing is lost from the series.', 'Delete', () => { deleteInvoice(inv); touchP(inv); toast('Draft deleted.'); route.from ? ACT.back() : go({ name: 'home', kind: 'invoice' }); }); };
+ACT.cancelinv = () => {
+  const inv = curP(); if (!inv || inv.status !== 'Issued') return;
+  openSheet(`<h2>Cancel ${esc(invoiceNo(store, inv))}?</h2><div class="muted" style="font-size:13px">The number is kept and the PDF will say CANCELLED. The quote bills become free to bill again.</div>
+    <label class="f">Reason<textarea id="cancelreason" rows="3" placeholder="Why is this bill cancelled?"></textarea></label>
+    <div class="acts"><button class="btn" data-act="closesheet">Keep bill</button><button class="btn danger" data-act="cancelinvdo">Cancel bill</button></div>`);
+};
+ACT.cancelinvdo = () => {
+  const inv = curP(), r = (document.getElementById('cancelreason')?.value || '').trim();
+  if (!r) return toast('Write a reason first.');
+  cancelInvoice(inv, r); touchP(inv); closeSheet(); render(); toast('Bill cancelled. Its number is kept.');
+};
 
 /* ================= sync loop ================= */
 let syncTimer, syncing = false;
