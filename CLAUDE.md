@@ -14,6 +14,36 @@ must not break, and how to test and ship a change.
   `docs/STUDIO_CONSOLE_RECEIPTS.md` (Studio Console → Quote Desk, client payments, v1.7.0)
 - **User guide:** `docs/FEATURES.md` · **Hosting and Google setup:** `SETUP.md` · **History:** `docs/CHANGELOG.md`
 
+## The Desk method (since 10 Dec 2026)
+
+Work is run through one front-door chat, **`Quote Desk · Desk`**, and single-job working chats driven by
+task cards. Read these before any work, in this order:
+0. `docs/board.md` — what is happening now and the one next step (written by the Desk chat)
+0b. `docs/handoff.md` — standing state: live services, what is applied, parked items
+0c. `docs/chats.md` — which chat you are and what it may do (long version: `docs/desk.md`);
+   `docs/about-dickson.md` — how Dickson works
+1. `docs/build-plan.md` — what we are building now, release by release, and where we are
+2. `docs/open-questions.md` — things not decided yet. Never guess these; ask.
+Then the project pages below (file map, data model, sync rules, release checklist).
+
+### How to work with Dickson
+
+- Dickson owns this repo and decides what gets built. He does not write code: plain words, the chats do the code.
+- Say what you are about to do before doing it. Work one release of `docs/build-plan.md` at a time
+  (large ones in checkpoints). Stop after each and tell Dickson how to test it on his phone.
+- Ask decisions as click-through choices (the pop-up question tool) with a recommended option first.
+  Before changing anything, ask every open point of your card in one pop-up, then work without stopping.
+- Every time written for Dickson is in IST (UTC+5:30), read from the clock when written.
+- Stay in your chat's job (`docs/chats.md`). If the work drifts, say so once and offer a copy-paste block for the Desk.
+- **End every long reply with a recap block**, and nothing after it: **What happened** (at most three
+  short lines), **What matters** (decisions, risks, anything failed or skipped; leave out if none),
+  **Your next step** (one action and where to do it, or "Nothing needed from you"). `/recap` gives it
+  for the whole chat. Replies of a line or two need no block.
+- Before each task, say its token cost: small, medium or large.
+- Nothing goes live (merge to `main`, anything in Google Drive or Google Cloud) without Dickson's yes.
+  Merging to `main` IS going live: GitHub Pages serves it.
+- A verified release: commit with a clear message, tick it in `docs/build-plan.md`, one dated line in `docs/build-log.md`.
+
 ## What it is
 
 A phone-first quotation app that replaces the studio's Excel quotes. Plain HTML, CSS and JavaScript:
