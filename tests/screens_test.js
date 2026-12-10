@@ -88,7 +88,7 @@ const srv = http.createServer((q, r) => {
   const shot = async n => { await pg.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove())); if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, n + '.png') }); };
   const txt = () => pg.evaluate(() => document.body.innerText);
   const fb = await pg.evaluate(() => {
-    ensureGst(store.settings); store.settings.gst.gstin = '32ABCDE1234F1Z5'; store.settings.gst.legalName = 'Sample Studio Pvt Ltd'; touchS();
+    ensureGst(store.settings); store.settings.gst.gstin = ''; store.settings.gst.legalName = 'Sample Studio Pvt Ltd'; touchS();
     const mk = (name, status) => { const q = createProject(store, { name, client: 'Sample Client Pvt Ltd', templateId: store.settings.templates.find(t => (t.kind || 'quote') === 'quote').id }); q.status = status; q.sections[0].name = 'Initial Bill'; q.sections[0].lines = [newLine('Roto and comp', 'lump', '', '', '100000')]; q.sections.push(newSection('Additional Bill A')); q.sections[1].lines = [newLine('Extra shots', 'lump', '', '', '50000')]; store.projects.push(q); return q.id; };
     return { ok: mk('Sample Film', 'Approved'), draft: mk('Sample Draft Quote', 'Draft') };
   });
@@ -109,8 +109,15 @@ const srv = http.createServer((q, r) => {
   await pg.evaluate(() => { const i = document.getElementById('b_gstin'); i.value = '29ABCDE1234F1Z5'; i.dispatchEvent(new Event('input', { bubbles: true })); const a = document.getElementById('b_addr'); a.value = '12 Sample Road\nBengaluru'; a.dispatchEvent(new Event('input', { bubbles: true })); const st = document.getElementById('b_state'); st.value = 'Karnataka'; st.dispatchEvent(new Event('change', { bubbles: true })); });
   await pg.waitForTimeout(150);
   ok('draft bill page (other state): IGST 18%, CGST hidden', await pg.evaluate(() => /IGST @ 18%/.test(document.body.innerText) && document.querySelector('[data-show="icg:x"]').hidden && !document.querySelector('[data-show="iig:x"]').hidden && curP().supply === 'inter' && curP().totals.igst === 27000));
+  // Dickson, 10 Dec 2026: Issue is blocked while the studio GSTIN is empty
+  const gate = () => pg.evaluate(() => { store.meta.syncMode = 'owner'; const btn = document.querySelector('[data-act=issueinv]'); return { disabled: btn.disabled, warn: /Type your studio GSTIN/.test(document.body.innerText), can: canIssueNow() }; });
+  let g0 = await gate();
+  ok('empty studio GSTIN: Issue off, with the line to type it in Settings', g0.disabled && g0.warn, JSON.stringify(g0));
+  await pg.evaluate(() => { store.settings.gst.gstin = '32ABCDE1234F1Z5'; touchS(); render(); });
+  g0 = await gate();
+  ok('studio GSTIN typed: Issue on (when connected)', g0.can ? (!g0.disabled && !g0.warn) : (g0.disabled && !g0.warn), JSON.stringify(g0));
   await shot('03-final-bill-draft');
-  ok('draft: PDF button is greyed', await pg.evaluate(() => document.querySelector('.bottombar button').disabled));
+  ok('draft: PDF button is on', await pg.evaluate(() => !document.querySelector('[data-act=invpdf]').disabled));
   ok('quote page shows the bill as in draft', await pg.evaluate(() => { const id = curP().quoteId; go({ name: 'project', id, kind: 'quote' }); return /in draft bill/.test(document.body.innerText) && /Draft/.test(document.getElementById('finalbills').innerText); }));
   const invId = await pg.evaluate(() => store.projects.find(x => kindOf(x) === 'invoice').id);
   await pg.evaluate(id => go({ name: 'invoice', id, kind: 'quote', from: curP().id }), invId); await pg.waitForTimeout(150);
@@ -122,6 +129,40 @@ const srv = http.createServer((q, r) => {
   ok('cancel needs a reason', await pg.evaluate(() => curP().status === 'Issued' && !!document.getElementById('cancelreason')));
   await pg.evaluate(() => { document.getElementById('cancelreason').value = 'Wrong client details'; ACT.cancelinvdo(); }); await pg.waitForTimeout(150);
   ok('cancelled bill page: reason shown, number kept, read-only', await pg.evaluate(() => /Cancelled/.test(document.body.innerText) && /Wrong client details/.test(document.body.innerText) && /INV\/26-27\/001/.test(document.body.innerText) && !document.querySelector('[data-act=cancelinv]')));
+  // v1.8.0 CP3: tax invoice PDFs (made-up data)
+  const sizes = await pg.evaluate(async () => {
+    const base = store.projects.find(x => kindOf(x) === 'invoice'); const out = {};
+    const variants = {
+      draft: c => { c.status = 'Draft'; c.seq = null; },
+      'issued same state': c => { c.status = 'Issued'; c.seq = 1; c.buyer.state = 'Kerala'; },
+      'issued other state': c => { c.status = 'Issued'; c.seq = 2; c.buyer.state = 'Karnataka'; },
+      cancelled: c => { c.status = 'Cancelled'; c.seq = 3; c.cancelledAt = '2026-12-12T10:00:00Z'; c.cancelReason = 'Wrong client details entered, a new bill will be made'; },
+      supervision: c => { c.status = 'Issued'; c.seq = 4; c.items = [{ billId: 'x', title: 'On-site supervision', amount: 25000 }]; },
+      'long (continues)': c => { c.status = 'Issued'; c.seq = 5; c.items = Array.from({ length: 45 }, (_, i) => ({ billId: 'b' + i, title: 'Bill number ' + (i + 1) + ' with a fairly long heading that wraps onto a second line of the table', amount: 10000 + i })); c.buyer.address = 'Line one of a long address\nLine two\nLine three\nLine four'; },
+    };
+    for (const [k, mut] of Object.entries(variants)) {
+      const c = clone(base); mut(c); recalcInvoice(store, c);
+      if (c.status === 'Cancelled') c.totals = base.totals;
+      const bytes = await QuotePDF.buildInvoice(store, c); const d = await PDFLib.PDFDocument.load(bytes); out[k] = [bytes.length, d.getPageCount()];
+    }
+    return out;
+  });
+  for (const [k, [n, pages]] of Object.entries(sizes)) ok(`final bill PDF · ${k} (${Math.round(n / 1024)} KB, ${pages} page${pages > 1 ? 's' : ''})`, n > 2000 && (k !== 'long (continues)' || pages > 1) && (k === 'long (continues)' || pages === 1), `${n} ${pages}`);
+  const pdfShot = async (n, mut) => {
+    await pg.evaluate(mut); await pg.evaluate(() => { const i = curP(); recalcInvoice(store, i); if (i.status === 'Cancelled') i.totals = i.totals; render(); ACT.invpdf(); }); await pg.waitForTimeout(2800);
+    ok(`PDF viewer opens for the bill (${n})`, await pg.evaluate(() => document.querySelectorAll('#viewer [data-pg]').length > 0));
+    await shot(n); await pg.evaluate(() => ACT.closeviewer());
+  };
+  await pg.evaluate(() => { const i = store.projects.find(x => kindOf(x) === 'invoice'); go({ name: 'invoice', id: i.id, kind: 'quote', from: i.quoteId }); });
+  await pdfShot('05-pdf-cancelled', () => {});
+  ok('draft PDF cannot be saved to Drive', await pg.evaluate(() => { const i = curP(); i.status = 'Draft'; i.seq = null; render(); ACT.invpdf(); return true; }));
+  await pg.waitForTimeout(2800);
+  ok('draft PDF: Drive button off and nothing saved', await pg.evaluate(() => { const b = document.querySelector('[data-act=drivepdf]'); return b.disabled && lastPdf.draft === true && /^DRAFT /.test(lastPdf.name); }));
+  await shot('06-pdf-draft'); await pg.evaluate(() => ACT.closeviewer());
+  await pdfShot('07-pdf-issued-same-state', () => { const i = curP(); i.status = 'Issued'; i.seq = 1; i.buyer.state = 'Kerala'; });
+  ok('issued PDF: named INV-… in the quote folder', await pg.evaluate(() => { const q = store.projects.find(x => x.id === curP().quoteId); return /^INV-\d\d-\d\d-001 Sample Film\.pdf$/.test(lastPdf.name) && lastPdf.folder === QuotePDF.folderName(store, q); }));
+  await pdfShot('08-pdf-issued-other-state', () => { const i = curP(); i.buyer.state = 'Karnataka'; });
+  await pg.evaluate(() => { const i = curP(); i.status = 'Cancelled'; i.cancelledAt = nowISO(); i.cancelReason = 'x'; i.seq = 1; render(); });
   await pg.evaluate(() => ACT.back()); await pg.waitForTimeout(150);
   ok('back from the bill returns to its quote, bill free again', await pg.evaluate(() => route.name === 'project' && !/billed ·/.test(document.getElementById('totals').innerText)));
   await pg.evaluate(() => ACT.kind({ dataset: { v: 'invoice' } })); await pg.waitForTimeout(150);

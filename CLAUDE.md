@@ -6,7 +6,7 @@ must not break, and how to test and ship a change.
 - **Owner:** Dickson P Jo (VishwaaFX, Kochi). Talks in short messages; wants to see what you are
   doing as you do it, and to approve anything that changes live data or goes live.
 - **Live app:** https://dicksonpjo-sys.github.io/quote-desk/ (GitHub Pages, `main` branch, root folder)
-- **Current version:** v1.7.1 (`APP_VERSION` in `js/data.js`)
+- **Current version:** v1.8.0 (`APP_VERSION` in `js/data.js`)
 - **Accounts:** studio data owner **vishwaafxacc@gmail.com**; extra users **vishwaafx@gmail.com** and
   **dicksonpjo@gmail.com** (both Editor). Dickson dictates by voice, so emails can arrive misspelt
   ("visualfx", "dixonpjo"); these three are the real ones.
@@ -50,9 +50,10 @@ A phone-first quotation app that replaces the studio's Excel quotes. Plain HTML,
 no framework, no build step, no server. It installs as a PWA, works offline, and syncs one JSON
 file to Google Drive. PDFs are generated in the browser.
 
-Two kinds of documents, chosen on the start screen:
+Two kinds of quote documents, and one made from them, chosen on the start screen:
 1. **Project Quote** (`kind: 'quote'`) — numbered `VFX/26-27/001`
 2. **On-Site Supervision bill** (`kind: 'supervision'`) — numbered `SUP/26-27/001`
+3. **Final bill / Tax Invoice** (`kind: 'invoice'`, v1.8.0) — numbered `INV/26-27/001`, given at Issue; spec `docs/specs/v1.8.0-gst-bill.md`
 
 ## File map
 
@@ -83,7 +84,11 @@ Project = { id, kind: 'quote'|'supervision', fy: '26-27', seq, rev, name, catego
 Section = { id, name, summaryDesc, subtitle, lines: [Line], discountType: none|final|amount|percent,
             discount, durMode: sum|max|manual, durManual, pay: {status: Pending|Partial|Paid, received, date} }
 Line    = { id, desc, type: 'rate'|'lump', sec, rate, amount, date }   // date used by supervision bills
+Invoice = { id, kind: 'invoice', quoteId, quoteNo, fy, seq (null while Draft), status: Draft|Issued|Cancelled, date, buyer: {name, gstin, address, state},
+            supply: intra|inter, gstRate, items: [{billId, title, amount}] (snapshot), totals: {taxable, cgst, sgst, igst, roundOff, grand},
+            bankId, signatoryId, pdf, sections: [], blocks: [], revisions: [] }     // v1.8.0, a record inside store.projects
 ```
+- **Final bills (v1.8.0):** a record in `projects` with `kind: 'invoice'` (so an old phone's merge keeps it). Every quote list must use `isQuote(p)`. Numbered at Issue after a sync (`issueFlow`); locked once issued; Cancel keeps the number. `settings.gst = {rate, gstin, legalName, state, invPrefix}` (use `ensureGst`); the studio GSTIN is typed in the app, never in the repo. The Studio Console index skips invoices. GST helpers in `js/data.js` (`gstTotals`, `inr2`, `amountInWords`, `createInvoice`, `issueInvoice`, `cancelInvoice`); PDF `QuotePDF.buildInvoice`.
 
 - **Bill heading (v1.5.0):** `sec.name` IS the heading, used as typed in the app, the PDF summary line and
   the breakdown heading (`secTitle`). The position label **Initial Bill / Additional Bill A, B…**

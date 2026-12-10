@@ -33,7 +33,7 @@ function persist() {
 }
 /* View only accounts (v1.3.1): quotes open and PDFs preview, nothing can be changed. */
 const readOnly = () => Drive.isConnected() && store.meta.syncMode === 'view';
-const VIEW_OK = new Set(['opengroup', 'projpdf', 'expandall', 'viewver', 'compare', 'back', 'cat', 'closesheet', 'closeviewer', 'confirmok', 'connect', 'disconnect', 'drivebackups', 'export', 'kind', 'open', 'openinv', 'openq', 'pdf', 'allpages', 'reauth', 'sharepdf', 'syncnow', 'syncpill', 'tab']);
+const VIEW_OK = new Set(['opengroup', 'projpdf', 'expandall', 'viewver', 'compare', 'back', 'cat', 'closesheet', 'closeviewer', 'confirmok', 'connect', 'disconnect', 'drivebackups', 'export', 'kind', 'open', 'openinv', 'openq', 'pdf', 'invpdf', 'allpages', 'reauth', 'sharepdf', 'syncnow', 'syncpill', 'tab']);
 function touchP(p) { p.updatedAt = nowISO(); persist(); }
 function touchS() { store.settings.updatedAt = nowISO(); persist(); }
 
@@ -1353,6 +1353,7 @@ ACT.sharepdf = async () => {
 };
 ACT.drivepdf = async () => { if (!lastPdf) return; const out = await exportBytes(); if (out) saveToDrive(out, false); };
 async function saveToDrive(out, quiet) {
+  if (lastPdf?.draft) return; // a Draft final bill PDF is for checking only, never saved to Drive
   if (!Drive.token()) { toast('Drive needs reconnecting. Tap the sync button at the top.'); return; }
   try {
     if (!quiet) toast('Saving to Drive…');
@@ -1456,6 +1457,7 @@ ACT.chgdo = () => {
 ACT.refinv = () => { const inv = curP(); refreshInvoice(store, inv); touchP(inv); render(); toast('Amounts re-read from the quote.'); };
 
 /* the bill page */
+const gstinSet = () => ensureGst(store.settings).gst.gstin.trim() !== '';
 const canIssueNow = () => Drive.isConnected() && !!Drive.token() && navigator.onLine && ['owner', 'shared'].includes(store.meta.syncMode);
 VIEWS.invoice = () => {
   const inv = curP(); if (!inv || kindOf(inv) !== 'invoice') { route = { name: 'home', kind: 'invoice' }; ui.kind = 'invoice'; return VIEWS.home(); }
@@ -1504,21 +1506,44 @@ VIEWS.invoice = () => {
     <label class="check"><input type="checkbox" id="i_sig" data-bind="pdf:showSignature" ${inv.pdf.showSignature ? 'checked' : ''}${dis}> Signature on the PDF</label>
   </section>
   <section class="card stack">
-    ${draft ? `${!s.gst.gstin.trim() ? '<div class="warnbox">Your studio GSTIN is empty. Add it in Settings → GST & final bills before issuing.</div>' : ''}
+    ${draft ? `${!gstinSet() ? '<div class="warnbox">Type your studio GSTIN in Settings → GST & final bills first. A bill cannot be issued without it.</div>' : ''}
       ${canIssueNow() ? '' : '<div class="infobox">Connect to issue: the number must come from the studio file.</div>'}
-      <div class="row"><button class="btn primary" data-act="issueinv"${canIssueNow() && inv.items.length ? '' : ' disabled'}>Issue</button><button class="btn danger" data-act="delinv">Delete draft</button></div>`
+      <div class="row"><button class="btn primary" data-act="issueinv"${canIssueNow() && gstinSet() && inv.items.length ? '' : ' disabled'}>Issue</button><button class="btn danger" data-act="delinv">Delete draft</button></div>`
     : inv.status === 'Issued' ? `<button class="btn danger" data-act="cancelinv" style="justify-self:start">Cancel bill</button>` : '<div class="muted">A cancelled bill keeps its number. Make a new final bill from the quote.</div>'}
   </section>`;
   return { title: invMeta(inv), sub: inv.name, back: true, body,
     bottom: `<div class="bottombar"><div class="bottombar-in"><div class="tot"><span>Grand total incl. GST</span><b class="money" data-calc="igr"></b></div>
-      <button class="btn" disabled title="PDF comes next">${I.pdf}PDF comes next</button></div></div>` };
+      <button class="btn primary" data-act="invpdf">${I.pdf}PDF</button></div></div>` };
+};
+ACT.invpdf = async () => {
+  const inv = curP(); if (!inv || kindOf(inv) !== 'invoice') return; closeSheet();
+  const q = store.projects.find(x => x.id === inv.quoteId), draft = inv.status === 'Draft';
+  const v = document.createElement('div'); v.className = 'viewer'; v.id = 'viewer';
+  v.innerHTML = `<header><button class="iconbtn" data-act="closeviewer" aria-label="Close">${I.x}</button>
+      <div style="flex:1;min-width:0"><b>${esc(draft ? 'Draft final bill' : invoiceNo(store, inv))}</b><div class="muted" style="font-size:12px">${esc(inv.name)}</div></div>
+      <button class="chip on" id="allpages" data-act="allpages">All pages</button></header>
+    <div class="pages"><div class="muted" style="color:#cfd8d4;padding:40px">Building PDF…</div></div>
+    <footer><div class="pagesel" id="pagesel">Exporting all pages</div>
+      <button class="btn primary" data-act="sharepdf">Share / Download</button>
+      <button class="btn" data-act="drivepdf" ${Drive.isConnected() && !draft ? '' : 'disabled'}>${draft ? 'Draft: not saved to Drive' : 'Save to Drive'}</button></footer>`;
+  document.body.appendChild(v);
+  try {
+    const build = o => QuotePDF.buildInvoice(store, inv, o);
+    const bytes = await build();
+    lastPdf = { p: inv, bytes, build, name: QuotePDF.invoiceFileName(store, inv), folder: q ? QuotePDF.folderName(store, q) : 'Final bills', n: 0, current: !draft, draft };
+    lastPdf.n = await renderPages(bytes, v.querySelector('.pages'));
+    updatePageSel();
+  } catch (err) {
+    console.error(err); v.querySelector('.pages').innerHTML = `<div class="warnbox">The PDF could not be built: ${esc(err.message)}</div>`;
+  }
 };
 ACT.issueinv = () => {
   const inv = curP(); if (!inv || inv.status !== 'Draft') return;
   if (!canIssueNow()) return toast('Connect to issue: the number must come from the studio file.', 3500);
   if (!inv.items.length) return toast('Tick at least one bill first.');
+  if (!gstinSet()) return toast('Type your studio GSTIN in Settings → GST & final bills first.', 3500);
   const next = `${(store.settings.gst.invPrefix || 'INV').trim()}/${fyOf(inv.date)}/${pad3(nextSeq(store, fyOf(inv.date), 'invoice'))}`;
-  confirmBox(`Issue ${next}?`, 'It cannot be edited after this. The number is given after a sync with the studio file.' + (store.settings.gst.gstin.trim() ? '' : ' Your studio GSTIN is empty in Settings.'), 'Issue', () => issueFlow(inv.id), false);
+  confirmBox(`Issue ${next}?`, 'It cannot be edited after this. The number is given after a sync with the studio file.', 'Issue', () => issueFlow(inv.id), false);
 };
 /* Sync first so the number comes from the studio file, take it, save, sync again. */
 async function issueFlow(id) {
@@ -1529,6 +1554,7 @@ async function issueFlow(id) {
   const inv = store.projects.find(x => x.id === id);
   if (!inv || inv.deleted || inv.status !== 'Draft') { render(); return toast('This bill was changed on another device. Check it before issuing.', 4000); }
   if (!['owner', 'shared'].includes(store.meta.syncMode)) return toast('This account cannot issue bills.', 3500);
+  if (!gstinSet()) { render(); return toast('Type your studio GSTIN in Settings → GST & final bills first.', 3500); }
   issueInvoice(store, inv); touchP(inv); render(); toast(`Issued ${invoiceNo(store, inv)}.`, 3500); scheduleSync(300);
 }
 ACT.delinv = () => { const inv = curP(); confirmBox('Delete this draft?', 'The draft is removed. It has no number, so nothing is lost from the series.', 'Delete', () => { deleteInvoice(inv); touchP(inv); toast('Draft deleted.'); route.from ? ACT.back() : go({ name: 'home', kind: 'invoice' }); }); };

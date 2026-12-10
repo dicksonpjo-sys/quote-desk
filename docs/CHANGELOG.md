@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.0 — 10 Dec 2026
+- **Final bills with GST (Tax Invoice).** From an Approved (or later) quote, tap **Make final bill** on the quote page: tick the quote bills to include, create a draft, fill in the client's GSTIN, address and state, check the GST, **Issue** it. Own series `INV/26-27/001` (restarts every April), numbered only at Issue, after a sync with the studio file, so two phones can never give the same number. GST rate 18% by default (Settings → GST & final bills), changeable on one bill; CGST + SGST when the client is in the studio's state (Kerala), IGST in any other state; total rounded to the rupee with a Round off line and the amount in words. Supervision bills can get a final bill too.
+- **Draft, Issued, Cancelled.** A draft can be edited and deleted. An issued bill is locked; to change it, Cancel it (the number is kept, the PDF says CANCELLED) and make a new one. Issue is blocked until the studio GSTIN is typed in Settings.
+- **Tax invoice PDF:** supplier and billed-to boxes with GSTIN and place of supply, one line per quote bill, taxable value, GST, round off, TOTAL, amount in words, bank box and signature. Saved into the quote's folder as `INV-26-27-001 <project>.pdf`. Draft PDFs carry a DRAFT mark and are never saved to Drive.
+- **Final Bills** is a third start-screen card with every bill; the quote page lists its bills and tags each quote bill "billed · INV/…". The quote itself is never changed by a final bill. Payments stay on the quote (excl. GST).
+- Studio Console file unchanged: final bills are not in `quote_desk_index.json` yet (parked). Old phones keep final bills through merges; every phone should open the app once after this release before the first bill is issued.
+- Spec: `docs/specs/v1.8.0-gst-bill.md`.
+
 ## v1.7.1 — 25 Nov 2026
 - Updates show on the first open after a release: the offline cache no longer serves an older version's files when the page asks for the new one.
 

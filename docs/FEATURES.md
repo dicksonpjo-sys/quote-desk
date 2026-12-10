@@ -1,4 +1,4 @@
-# VishwaaFX Quote Desk — what it does (v1.7.0)
+# VishwaaFX Quote Desk — what it does (v1.8.0)
 
 Live app: https://dicksonpjo-sys.github.io/quote-desk/
 
@@ -71,6 +71,19 @@ Numbers follow the Indian financial year (April–March) and restart at 001 ever
 - **+ Supervision day** adds the next day at the day rate (₹5,000 by default, set in Settings).
 - **+ Expense** adds fuel, food, travel, stay and similar items.
 - Optional discount. Counts as "to collect" once the status is Sent.
+
+## 4b. Final bills with GST (v1.8.0)
+
+A final bill (PDF title TAX INVOICE) is made from a quote once the quote is **Approved** (supervision bills: **Sent**). It is a document of its own: the quote is never changed by it.
+
+- **Make one:** open the quote → at the end of the first tab, **Final bills** → **Make final bill**. Tick the quote bills it covers (bills already on another final bill are tagged and unticked) → **Create draft**. Quality-option quotes bill only the approved option.
+- **Fill it in (Draft):** bill date, client name, GSTIN, billing address and **state**. Same state as the studio (Kerala) = **CGST + SGST**; any other state = **IGST**. The GST rate starts at the Settings rate (18%) and can be changed on this one bill. Totals show taxable value, GST, round off to the rupee, the grand total and the amount in words. **Change bills** re-ticks; **Refresh from quote** re-reads amounts.
+- **Issue:** needs a connection (the number comes from the studio file) and the studio GSTIN typed in Settings → GST & final bills. The bill gets `INV/26-27/001`, then locks.
+- **Cancel:** an issued bill can be cancelled with a reason; its number stays, the PDF says CANCELLED, and its quote bills can be billed again. A draft can be deleted instead (it never had a number).
+- **PDF:** supplier and billed-to boxes, place of supply, one line per quote bill, GST lines, TOTAL, amount in words, bank box, signature. Draft PDFs have a DRAFT mark and cannot be saved to Drive. Issued ones save into the quote's Drive folder as `INV-26-27-001 <project>.pdf`.
+- **Where to find them:** the quote page lists its bills; the start screen's **Final Bills** card lists all of them with search.
+- **Settings → GST & final bills:** GST rate, bill prefix, studio legal name, studio GSTIN, studio state. Typed in the app; they are saved with your studio data, not in the code.
+- Payments stay on the quote (excluding GST, with Studio Console receipts). The Studio Console file does not carry final bills yet.
 
 ## 5. Terms, notes and templates
 

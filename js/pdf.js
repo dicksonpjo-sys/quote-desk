@@ -114,6 +114,12 @@ const QuotePDF = (() => {
       txt(page, v, W - MR, my, { size: 9, bold: true, align: 'right' }); my -= 13;
     });
     y = Math.min(y - 24, my - 6);
+    if (kind.note) {   // e.g. "Cancelled on …: reason" under the title (final bills)
+      const nl = wrap(kind.note, 7.4, true, CW - 190).slice(0, 3);
+      nl.forEach((t, i) => txt(page, t, ML, (y + 24 - 26 - i * 9.5), { size: 7.4, bold: true }));
+      y = Math.min(y, y + 24 - 26 - nl.length * 9.5 - 8);
+    }
+    if (kind.noBand) { ctx.y = y - 4; return page; }
     // Client band
     const cells = [];
     if (String(p.client || '').trim()) cells.push([p.clientLabel || 'Production', p.client]);
@@ -429,6 +435,87 @@ const QuotePDF = (() => {
     footer();
     return pdf.save();
   }
+
+  /* ---------- final bill / tax invoice (v1.8.0) ---------- */
+  const inr2s = n => '₹ ' + inr2(n);
+  /* a light diagonal word across every page (DRAFT, CANCELLED) */
+  function diagonal(word) {
+    ctx.pages.forEach(page => {
+      const size = 96, w = FB.widthOfTextAtSize(word, size), a = 40 * Math.PI / 180;
+      page.drawText(word, { x: W / 2 - Math.cos(a) * w / 2 + Math.sin(a) * size * 0.35, y: H / 2 - Math.sin(a) * w / 2 - Math.cos(a) * size * 0.35, size, font: FB, color: INK, opacity: 0.09, rotate: PDFLib.degrees(40) });
+    });
+  }
+  function partyBox(page, x, y, w, head, rows) {
+    // rows: [{t, bold}] already wrapped to the box width; returns the box height
+    const h = 28 + rows.length * 10.6;
+    page.drawRectangle({ x, y: y - h, width: w, height: h, borderColor: INK, borderWidth: 0.7 });
+    label(page, head, x + 10, y - 14, { color: INK });
+    rows.forEach((r, i) => txt(page, r.t, x + 10, y - 28 - i * 10.6, { size: 8, bold: !!r.bold, color: r.mute ? MID : INK }));
+    return h;
+  }
+  async function buildInvoice(store, inv, opts = {}) {
+    pdf = await PDFLib.PDFDocument.create();
+    F = await pdf.embedFont(PDFLib.StandardFonts.Helvetica);
+    FB = await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    okChar.clear();
+    const s = ensureGst(store.settings), g = s.gst;
+    const no = invoiceNo(store, inv), draft = inv.status === 'Draft', cancelled = inv.status === 'Cancelled';
+    ctx = { store, s, p: inv, pages: [], y: 0, no: draft ? 'DRAFT' : no };
+    await loadImages(s);
+    pdf.setTitle(`${draft ? 'DRAFT' : no} ${inv.name}`); pdf.setAuthor(s.company.name); pdf.setCreator('VishwaaFX Quote Desk');
+    const o = inv.pdf || {}, t = inv.totals, b = inv.buyer || {};
+    const main = {
+      title: o.title || 'TAX INVOICE', sub: o.copyLabel || '',
+      meta: [['Invoice no.', draft ? 'DRAFT' : no], ['Date', fmtDate(inv.date)], ['Quote no.', inv.quoteNo]],
+      noBand: true,
+      note: cancelled ? `Cancelled${inv.cancelledAt ? ' on ' + fmtDate(inv.cancelledAt.slice(0, 10)) : ''}: ${inv.cancelReason || ''}` : ''
+    };
+    newPage(main);
+    // Supplier and Billed to, side by side
+    const bw = (CW - 12) / 2, tw = bw - 20, c = s.company, page = cur();
+    const w = (str, bold) => wrap(str, 8, bold, tw).map((t, i) => ({ t, bold: bold && i === 0 }));
+    const sup = [...w(g.legalName.trim() || c.name, true)];
+    if (g.gstin.trim()) sup.push(...w('GSTIN: ' + g.gstin.trim().toUpperCase()));
+    if (g.state) sup.push(...w('State: ' + stateLabel(g.state)));
+    sup.push(...w(c.address1, false).map(r => ({ ...r, mute: true })), ...w(c.address2, false).map(r => ({ ...r, mute: true })));
+    const bill = [...w(b.name || inv.client || '—', true)];
+    if ((b.gstin || '').trim()) bill.push(...w('GSTIN: ' + b.gstin.trim().toUpperCase()));
+    String(b.address || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(l => bill.push(...w(l, false).map(r => ({ ...r, mute: true }))));
+    bill.push(...w('Place of supply: ' + (stateLabel(b.state) || '—')));
+    const n = Math.max(sup.length, bill.length);
+    ensure(28 + n * 10.6 + 30, main);
+    const h = partyBox(cur(), ML, ctx.y, bw, 'Supplier', sup), h2 = partyBox(cur(), ML + bw + 12, ctx.y, bw, 'Billed to', bill);
+    ctx.y -= Math.max(h, h2) + 16;
+    // Project band
+    ensure(36, main);
+    const bh = 36; cur().drawRectangle({ x: ML, y: ctx.y - bh, width: CW, height: bh, color: BAND });
+    label(cur(), inv.projectLabel || 'Project', ML + 12, ctx.y - 13);
+    txt(cur(), wrap(inv.name, 9.5, true, CW - 24)[0], ML + 12, ctx.y - 26, { size: 9.5, bold: true });
+    ctx.y -= bh + 18;
+    // Items
+    const rows = inv.items.map((it, i) => ({ cells: [{ t: String(i + 1), color: SOFT }, { t: it.title }, { t: money(it.amount) }] }));
+    table([{ w: 26, head: '#', align: 'center' }, { w: null, head: 'Description' }, { w: 110, head: 'Amount', align: 'right' }], rows, main);
+    // Totals
+    const trows = [['Taxable value', inr2s(t.taxable)]];
+    if (inv.supply === 'intra') { const hr = String(+(num(inv.gstRate) / 2).toFixed(2)); trows.push([`CGST @ ${hr}%`, inr2s(t.cgst)], [`SGST @ ${hr}%`, inr2s(t.sgst)]); }
+    else trows.push([`IGST @ ${num(inv.gstRate)}%`, inr2s(t.igst)]);
+    if (t.roundOff !== 0) trows.push(['Round off', (t.roundOff > 0 ? '+ ' : '- ') + inr2s(Math.abs(t.roundOff))]);
+    totals(trows, t.grand, main, null);
+    ensure(40, main); ctx.y -= 22;
+    const words = wrap('Amount in words: ' + amountInWords(t.grand), 8.4, true, CW);
+    words.forEach(l => { txt(cur(), l, ML, ctx.y, { size: 8.4, bold: true }); ctx.y -= 11; });
+    bank(main);
+    signature(main);
+    if (Array.isArray(opts.pages) && opts.pages.length) {
+      const keep = new Set(opts.pages);
+      for (let i = ctx.pages.length - 1; i >= 0; i--) if (!keep.has(i)) { pdf.removePage(i); ctx.pages.splice(i, 1); }
+    }
+    if (draft) diagonal('DRAFT'); else if (cancelled) diagonal('CANCELLED');
+    footer();
+    return pdf.save();
+  }
+  /* INV-26-27-001 <project>.pdf in the quote's folder; a draft is named DRAFT so it is never mistaken */
+  const invoiceFileName = (store, inv) => `${inv.status === 'Draft' ? 'DRAFT' : invoiceNo(store, inv).replace(/\//g, '-')} ${inv.name}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf';
   const safe = t => String(t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
   const projectFileName = name => safe(`Project statement ${name} ${fmtDate(todayStr())}`) + '.pdf';
   const projectFolderName = name => safe(`Project ${name}`);
@@ -439,5 +526,5 @@ const QuotePDF = (() => {
   function folderName(store, p) {
     return `${quoteNo(store, p, false).replace(/\//g, '-')} ${p.name}`.replace(/[\\/:*?"<>|]+/g, ' ').trim();
   }
-  return { build, buildProject, fileName, folderName, projectFileName, projectFolderName };
+  return { build, buildProject, buildInvoice, invoiceFileName, fileName, folderName, projectFileName, projectFolderName };
 })();

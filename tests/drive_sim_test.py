@@ -373,6 +373,7 @@ async def main():
         idxq = lambda: [q['project'] for q in json.loads(idx_files()[0]['content'])['quotes']]
         await A.evaluate("""(() => { const q = createProject(store, { name: 'FB quote', client: 'FB Client', templateId: 'tpl_film' }); q.status = 'Approved'; q.sections[0].lines = [newLine('Work', 'lump', '', '', '100000')]; q.sections.push(newSection('Extra')); q.sections[1].lines = [newLine('More', 'lump', '', '', '40000')]; store.projects.push(q); saveLocal(store);
           const d = createInvoice(store, q, [q.sections[0].id]); store.projects.push(d); touchP(d); saveLocal(store); window.__fbq = q.id; window.__fbd = d.id; })()""")
+        await A.evaluate("(() => { ensureGst(store.settings).gst.gstin = '32ABCDE1234F1Z5'; touchS(); saveLocal(store); })()")  # made-up GSTIN: Issue needs one
         await sync(A); await sync(V2)
         got = await V2.evaluate("(() => store.projects.filter(p => kindOf(p) === 'invoice').map(p => [p.status, p.seq, p.items.length]))()")
         check('final bill: owner draft reaches the Editor phone, no number', got, [['Draft', None, 1]])
