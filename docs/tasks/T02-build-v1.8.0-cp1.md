@@ -27,4 +27,7 @@ Written by the Desk, 10 Dec 2026 16:10 IST, on Dickson's yes to the spec and to 
 - **For the next chat:** CP2 can call the helpers directly; call `ensureGst(store.settings)` before reading `settings.gst`; call `touchP` after each helper (they set `updatedAt` themselves). Issue must sync first, then `issueInvoice`. The "changed since final bill" note is not built (screen part).
 
 ## Result (written by the Desk)
--
+- 10 Dec 2026 16:20 IST — Desk re-run on a clean clone of c5bd0d8 (main is an ancestor): syntax OK, logic 152/0,
+  screens 45 PASS: matches the report. GST state list checked against public lists (Tally, ClearTax, Zoho):
+  all 37 codes match; 26 is right for the merged UT since Jan 2020. CBIC itself not reachable. Nothing for
+  Dickson's phone at CP1 (GitHub Pages serves main only). CP2 card: T03.
