@@ -1,6 +1,6 @@
 # Board — now
 
-Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:25 IST, first Desk session.
+Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:20 IST, first Desk session.
 
 ## Your next step
 
@@ -8,7 +8,7 @@ Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:2
 on the phone yet. With the yes the Desk sends card `docs/tasks/T03-build-v1.8.0-cp2.md` to the Build chat.
 
 For the next Desk:
-- 10 Dec 2026 16:25 IST: Build CP1 reported (c5bd0d8, 16:18 IST). Desk re-run on a clean clone: syntax OK,
+- 10 Dec 2026 16:20 IST: Build CP1 reported (c5bd0d8, 16:18 IST). Desk re-run on a clean clone: syntax OK,
   logic 152/0, screens 45 PASS, main is an ancestor: matches. State list verified against public lists.
   Card T03 (CP2) written; waits for Dickson's yes, then message the Build chat with it.
 - 10 Dec 2026 16:15 IST: Plan v1.8.0 reported (commit 0b6a4b6). The Desk checked its 13 readings against the
@@ -55,7 +55,7 @@ Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026). Do not start wo
 | Card | Chat | State |
 |---|---|---|
 | `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | done; spec joined 10 Dec 2026 16:15 IST |
-| `T02-build-v1.8.0-cp1` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:25 IST |
+| `T02-build-v1.8.0-cp1` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:20 IST |
 | `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | written, waiting for yes |
 
 ## Coming after that
