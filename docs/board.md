@@ -1,13 +1,29 @@
 # Board — now
 
-Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:20 IST, first Desk session.
+Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:22 IST, by the second Desk (Opus 5.5, session `session_01SRrqnTi1DjmYMmHjfkpbGE`).
 
 ## Your next step
 
-**Say yes at the Desk to checkpoint 2 (screens).** CP1 passed the Desk's re-run; there is nothing to test
-on the phone yet. With the yes the Desk sends card `docs/tasks/T03-build-v1.8.0-cp2.md` to the Build chat.
+**Wait for the Build chat to report checkpoint 3** (the final bill PDF and release prep). Nothing needed from
+you now. When it reports, the Desk re-runs the checks, makes your v1.7.1 backup zip, and sends you the test steps.
 
 For the next Desk:
+- 10 Dec 2026 16:51 IST: Build CP2 reported (9be1e9f, 16:30 IST). Desk re-run on a clean clone with main merged in
+  (main was NOT an ancestor: Desk pages only): syntax OK, logic 152/0, screens 60 PASS, drive simulation all PASS
+  incl. FINAL BILL TEST: matches. Dickson (pop-up ~16:50 IST): screenshots look right; **Issue blocked while studio
+  GSTIN is empty**; yes to CP3. Card T04 written and sent. T03's Result to be written on the card after the release
+  merge (the Build branch holds the card's report; avoids a merge clash).
+- 10 Dec 2026 16:22 IST: second Desk started. Tidy pass: Build chat is blocked on a pop-up for Dickson (PDF
+  button during CP2); no CP2 commit yet (`build-v1.8.0` still at CP1 `c5bd0d8`). Build chat told by message that
+  this session is the Desk now and to report here. First Desk archived (work on `main`). Old branches
+  `claude/friendly-turing-firuoj`, `claude/happy-rubin-627o0q`, `claude/quote-desk-access-manager-ea8plo`,
+  `spec-v1.8.0` are fully merged into `main` (left in place; deleting is optional).
+- 10 Dec 2026 16:21 IST: Dickson said yes to CP2; card T03 sent to the Build chat (session id
+  `session_01SRrqnSojEFvjYQc9ZhEVJc`, branch `build-v1.8.0`; its reports arrive as messages to its parent, the
+  first Desk, so the new Desk checks `list_sessions` and the branch rather than waiting for a message). The first
+  Desk closed on Dickson's instruction to run the Desk on Opus 5.5 from here. When CP2 reports: re-run (clean clone,
+  syntax, logic, screens, drive simulation), look at `docs/specs/shots/`, then yes for CP3 (card T04 to write:
+  PDF + release; before merge tag `v1.7.1` at `4b36c5d`, zip for Dickson; merge = live).
 - 10 Dec 2026 16:20 IST: Build CP1 reported (c5bd0d8, 16:18 IST). Desk re-run on a clean clone: syntax OK,
   logic 152/0, screens 45 PASS, main is an ancestor: matches. State list verified against public lists.
   Card T03 (CP2) written; waits for Dickson's yes, then message the Build chat with it.
@@ -28,7 +44,7 @@ For the next Desk:
 
 ## Waiting on you
 
-1. Yes to CP2 (screens), at the Desk.
+1. Nothing right now.
 2. Before review row 1 of CP3: type the studio GSTIN and legal name in Settings → GST & final bills (never in the code).
 
 ## The chats
@@ -36,9 +52,9 @@ For the next Desk:
 | Chat | State | Doing |
 |---|---|---|
 | `Quote Desk · Desk` | open | Start here, always. Screenshots and doubts go here too |
-| `Quote Desk · Build v1.8.0` | open | CP1 done (card T02); CP2 (card T03) waits for Dickson's yes |
+| `Quote Desk · Build v1.8.0` | open | Building CP3 (card T04) on `build-v1.8.0` |
 
-Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026). Do not start work in an archived chat; ask the Desk.
+Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · Desk (10 Dec 2026, closed)`, the first Desk (archived 16:22 IST). Do not start work in an archived chat; ask the Desk.
 
 ## Where to see it
 
@@ -56,9 +72,10 @@ Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026). Do not start wo
 |---|---|---|
 | `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | done; spec joined 10 Dec 2026 16:15 IST |
 | `T02-build-v1.8.0-cp1` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:20 IST |
-| `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | written, waiting for yes |
+| `T03-build-v1.8.0-cp2` | `Quote Desk · Build v1.8.0` | done, re-run passed 16:51 IST |
+| `T04-build-v1.8.0-cp3` | `Quote Desk · Build v1.8.0` | started 10 Dec 2026 16:51 IST |
 
 ## Coming after that
 
-CP2 (screens) and CP3 (PDF + release) of v1.8.0, each with Dickson's review; tag v1.7.1 + zip for Dickson; merge = live.
+CP3 (PDF + release) of v1.8.0 with Dickson's review; tag v1.7.1 + zip for Dickson; merge = live.
 The full list is in `docs/build-plan.md`.
