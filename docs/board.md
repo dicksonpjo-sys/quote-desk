@@ -1,14 +1,18 @@
 # Board — now
 
-Written by the Desk only, rewritten every session. Last written 10 Dec 2026 15:56 IST, first Desk session.
+Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:00 IST, first Desk session.
 
 ## Your next step
 
-**Say yes to starting the Plan chat for v1.8.0 (final bill with GST).** The Desk then starts
-`Quote Desk · Plan v1.8.0` with card `docs/tasks/T01-plan-v1.8.0-gst-bill.md`. It will ask you the
-open questions (bill numbering, GST breakdown, GSTIN fields, what a bill covers) as pop-ups and write the spec.
+**Open the chat `Quote Desk · Plan v1.8.0` and answer its pop-ups.** It writes the spec for the GST
+final bill from card `docs/tasks/T01-plan-v1.8.0-gst-bill.md`. When it is done it messages the Desk;
+then come back here.
 
 For the next Desk:
+- 10 Dec 2026 16:00 IST: Dickson said yes (15:59 IST) to starting the Plan chat and to merging the Desk pages
+  into `main`. Both done: `main` is at the Desk setup; `Quote Desk · Plan v1.8.0` started on the stronger
+  model, medium effort, from `main`. Next for the Desk: read its spec on `spec-v1.8.0` when it reports,
+  confirm its readings with Dickson, then write the Build card.
 - 10 Dec 2026 15:56 IST: the Desk method set up on branch `claude/happy-rubin-627o0q` (this session
   cannot push to `main`; one merge of that branch into `main` is needed, with Dickson's yes). Dickson's
   ask: final bill including GST (18% default, changeable in Settings) from a finalized quotation.
@@ -17,14 +21,14 @@ For the next Desk:
 
 ## Waiting on you
 
-1. Yes to start `Quote Desk · Plan v1.8.0` (size: medium).
-2. Yes to merge the Desk pages (this branch) into `main`. Only docs change; the app is untouched.
+1. The Plan chat's pop-ups (bill numbering, GST breakdown, fields, what a bill covers, revise rules, Studio Console).
 
 ## The chats
 
 | Chat | State | Doing |
 |---|---|---|
 | `Quote Desk · Desk` | open | Start here, always. Screenshots and doubts go here too |
+| `Quote Desk · Plan v1.8.0` | open | Writing the v1.8.0 spec (card T01) on `spec-v1.8.0`; waits on Dickson's pop-ups |
 
 Archived: none yet. Do not start work in an archived chat; ask the Desk.
 
@@ -42,7 +46,7 @@ Archived: none yet. Do not start work in an archived chat; ask the Desk.
 
 | Card | Chat | State |
 |---|---|---|
-| `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | written, waiting for yes to start |
+| `T01-plan-v1.8.0-gst-bill` | `Quote Desk · Plan v1.8.0` | started 10 Dec 2026 15:59 IST |
 
 ## Coming after that
 
