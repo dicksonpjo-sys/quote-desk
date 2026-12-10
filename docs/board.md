@@ -1,14 +1,19 @@
 # Board — now
 
-Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:21 IST, by the first Desk as it closed. The second Desk runs on Opus 5.5 (Dickson, 16:21 IST).
+Written by the Desk only, rewritten every session. Last written 10 Dec 2026 16:22 IST, by the second Desk (Opus 5.5, session `session_01SRrqnTi1DjmYMmHjfkpbGE`).
 
 ## Your next step
 
-**Wait for the Build chat to report checkpoint 2.** Nothing is needed from you now; the Build chat may ask
-one pop-up of open points (open `Quote Desk · Build v1.8.0` if it does). When it reports, the Desk re-runs the
-checks and shows you its screenshots.
+**Open `Quote Desk · Build v1.8.0` and answer its pop-up.** It asks what the bill page's PDF button should
+do during checkpoint 2 (the final bill PDF comes in checkpoint 3). Pick its recommended option unless you want
+otherwise. Then it builds on; the Desk re-runs the checks and shows you its screenshots when it reports.
 
 For the next Desk:
+- 10 Dec 2026 16:22 IST: second Desk started. Tidy pass: Build chat is blocked on a pop-up for Dickson (PDF
+  button during CP2); no CP2 commit yet (`build-v1.8.0` still at CP1 `c5bd0d8`). Build chat told by message that
+  this session is the Desk now and to report here. First Desk archived (work on `main`). Old branches
+  `claude/friendly-turing-firuoj`, `claude/happy-rubin-627o0q`, `claude/quote-desk-access-manager-ea8plo`,
+  `spec-v1.8.0` are fully merged into `main` (left in place; deleting is optional).
 - 10 Dec 2026 16:21 IST: Dickson said yes to CP2; card T03 sent to the Build chat (session id
   `session_01SRrqnSojEFvjYQc9ZhEVJc`, branch `build-v1.8.0`; its reports arrive as messages to its parent, the
   first Desk, so the new Desk checks `list_sessions` and the branch rather than waiting for a message). The first
@@ -35,7 +40,7 @@ For the next Desk:
 
 ## Waiting on you
 
-1. Nothing right now. (Possibly the Build chat's pop-up of open points for CP2.)
+1. The Build chat's pop-up: what the bill page's PDF button does during CP2 (open `Quote Desk · Build v1.8.0`).
 2. Before review row 1 of CP3: type the studio GSTIN and legal name in Settings → GST & final bills (never in the code).
 
 ## The chats
@@ -43,9 +48,9 @@ For the next Desk:
 | Chat | State | Doing |
 |---|---|---|
 | `Quote Desk · Desk` | open | Start here, always. Screenshots and doubts go here too |
-| `Quote Desk · Build v1.8.0` | open | Building CP2 (card T03) on `build-v1.8.0` |
+| `Quote Desk · Build v1.8.0` | waiting on Dickson | CP2 (card T03) on `build-v1.8.0`; asks one pop-up |
 
-Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · Desk (10 Dec 2026, closed)`, the first Desk. Do not start work in an archived chat; ask the Desk.
+Archived: `Quote Desk · Plan v1.8.0` (spec joined 10 Dec 2026); `Quote Desk · Desk (10 Dec 2026, closed)`, the first Desk (archived 16:22 IST). Do not start work in an archived chat; ask the Desk.
 
 ## Where to see it
 
