@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console, localStorage: { getItem: () => null, setItem: () => {} } };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8') +
-  '\n;this.api = { inr, fyOf, addDays, billLetter, secLabel, secTitle, createProject, nextSeq, quoteNo, secGross, secNet, secDiscount, secDuration, sameDurWarning, projectValue, projectReceived, projectPending, mergeStores, emptyStore, newLine, newSection, validTill, mmss, setReceipts, payOf, looseReceipts, normalizeStore, dashboardItems, groupName, SORTS, buildIndex, diffVersions, versionsOf, revName, clone };', ctx);
+  '\n;this.api = { inr, fyOf, addDays, billLetter, secLabel, secTitle, createProject, nextSeq, quoteNo, secGross, secNet, secDiscount, secDuration, sameDurWarning, projectValue, projectReceived, projectPending, mergeStores, emptyStore, newLine, newSection, validTill, mmss, setReceipts, payOf, looseReceipts, normalizeStore, dashboardItems, inr2, amountInWords, gstTotals, invoiceNo, isQuote, ensureGst, loadStore, supplyOf, billedMap, canMakeInvoice, createInvoice, refreshInvoice, issueInvoice, cancelInvoice, deleteInvoice, rateHistory, allDescriptions, projectPending, stateCode, GST_STATES, groupName, SORTS, buildIndex, diffVersions, versionsOf, revName, clone };', ctx);
 const A = ctx.api;
 let pass = 0, fail = 0;
 function eq(name, got, want) {
@@ -245,6 +245,113 @@ eq('offline duplicate: later renumbered', [byId.c2.seq, byId.c2.renumbered], [6,
   eq('receipts: Studio Console file shows the same payments', [q.bills.map(b => b.payment.status), q.received], [['Paid', 'Partial', 'Paid'], 77860]);
   A.setReceipts(null, st.projects);
   eq('receipts: no file = Quote Desk marks only', [A.payOf(p, d).status, A.projectReceived(p)], ['Pending', 15000]);
+}
+
+/* ---------- v1.8.0 CP1: GST, final bills ---------- */
+{
+  const T = (taxable, rate, supply) => A.gstTotals(taxable, rate, supply);
+  let g = T(100000, 18, 'intra');
+  eq('gst intra 1,00,000 @18', [g.cgst, g.sgst, g.igst, g.roundOff, g.grand], [9000, 9000, 0, 0, 118000]);
+  g = T(100000, 18, 'inter');
+  eq('gst inter 1,00,000 @18', [g.cgst, g.sgst, g.igst, g.roundOff, g.grand], [0, 0, 18000, 0, 118000]);
+  g = T(12345, 18, 'intra');
+  eq('gst paise: 12,345 intra', [g.cgst, g.sgst, g.roundOff, g.grand], [1111.05, 1111.05, -0.1, 14567]);
+  g = T(10003, 18, 'inter');
+  eq('gst round up: 10,003 inter', [g.igst, g.roundOff, g.grand], [1800.54, 0.46, 11804]);
+  g = T(50000, 0, 'intra'); eq('gst rate 0 = grand is taxable', [g.cgst, g.sgst, g.grand], [0, 0, 50000]);
+  g = T(100000, 5, 'intra'); eq('gst rate 5 intra = 2.5% + 2.5%', [g.cgst, g.sgst, g.grand], [2500, 2500, 105000]);
+  eq('inr2 paise', A.inr2(1111.05), '1,111.05');
+  eq('inr2 lakhs', A.inr2(1234567.5), '12,34,567.50');
+  eq('inr2 whole', A.inr2(5), '5.00');
+  const W = A.amountInWords;
+  eq('words 0', W(0), 'Rupees Zero Only');
+  eq('words 7', W(7), 'Rupees Seven Only');
+  eq('words 15', W(15), 'Rupees Fifteen Only');
+  eq('words 99', W(99), 'Rupees Ninety Nine Only');
+  eq('words 100', W(100), 'Rupees One Hundred Only');
+  eq('words 999', W(999), 'Rupees Nine Hundred Ninety Nine Only');
+  eq('words 1,000', W(1000), 'Rupees One Thousand Only');
+  eq('words 14,567', W(14567), 'Rupees Fourteen Thousand Five Hundred Sixty Seven Only');
+  eq('words 1,00,000', W(100000), 'Rupees One Lakh Only');
+  eq('words 1,18,000', W(118000), 'Rupees One Lakh Eighteen Thousand Only');
+  eq('words 12,34,567', W(1234567), 'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven Only');
+  eq('words 1,00,00,000', W(10000000), 'Rupees One Crore Only');
+
+  // Setup: an approved quote, a supervision bill, an option quote
+  const gs = A.emptyStore();
+  const tq = gs.settings.templates.find(x => (x.kind || 'quote') === 'quote').id, ts = gs.settings.templates.find(x => x.kind === 'supervision').id;
+  const mkq = (tpl, date = '2026-08-10') => { const x = A.createProject(gs, { name: 'Film', client: 'Client Pvt', templateId: tpl, date }); gs.projects.push(x); return x; };
+  const lump = (sec, v) => { sec.lines = [A.newLine('Work', 'lump', '', '', String(v))]; };
+  const Q = mkq(tq); Q.status = 'Approved'; lump(Q.sections[0], 100000); Q.sections.push(A.newSection('Trailer')); lump(Q.sections[1], 50000);
+  eq('old data: no settings.gst loads with defaults', (() => { const o = A.emptyStore(); delete o.settings.gst; return A.ensureGst(o.settings).gst; })(), { rate: 18, gstin: '', legalName: '', state: 'Kerala', invPrefix: 'INV' });
+  eq('defaults carry no studio GSTIN or legal name', [A.emptyStore().settings.gst.gstin, A.emptyStore().settings.gst.legalName], ['', '']);
+  eq('Kerala is code 32', A.stateCode('Kerala'), '32');
+  eq('state list has no duplicates', new Set(A.GST_STATES.map(x => x[0])).size + '/' + new Set(A.GST_STATES.map(x => x[1])).size, A.GST_STATES.length + '/' + A.GST_STATES.length);
+
+  // Making a bill
+  const before = JSON.stringify(Q);
+  let d1 = A.createInvoice(gs, Q); gs.projects.push(d1);
+  eq('draft: kind, status, no number', [d1.kind, d1.status, d1.seq, A.invoiceNo(gs, d1)], ['invoice', 'Draft', null, 'Draft']);
+  eq('draft: two quote bills ticked, taxable = quote total, intra', [d1.items.map(i => i.amount), d1.supply, d1.totals.taxable, d1.totals.cgst, d1.totals.grand], [[100000, 50000], 'intra', 150000, 13500, 177000]);
+  eq('draft: carries project, client and the quote number', [d1.name, d1.buyer.name, d1.quoteNo, d1.quoteId === Q.id], ['Film', 'Client Pvt', 'VFX/26-27/001', true]);
+  d1.buyer.state = 'Tamil Nadu'; A.refreshInvoice(gs, d1);
+  eq('other state = inter (IGST)', [d1.supply, d1.totals.igst, d1.totals.cgst], ['inter', 27000, 0]);
+  d1.buyer.state = 'Kerala'; d1.gstRate = 5; A.refreshInvoice(gs, d1); eq('rate changed on one bill', [d1.totals.cgst, d1.totals.grand], [3750, 157500]); d1.gstRate = 18; A.refreshInvoice(gs, d1);
+  eq('a draft is billed on the quote', [...A.billedMap(gs, Q).keys()].sort(), Q.sections.map(x => x.id).sort());
+  eq('making a draft leaves the quote untouched', JSON.stringify(Q), before);
+
+  // Issue, numbering, cancel
+  A.issueInvoice(gs, d1);
+  eq('first issue = INV/26-27/001', A.invoiceNo(gs, d1), 'INV/26-27/001');
+  eq('issued bill keeps its amounts', [d1.status, d1.totals.grand], ['Issued', 177000]);
+  const d2 = A.createInvoice(gs, Q, [Q.sections[1].id]); gs.projects.push(d2);
+  eq('new bill starts with only unbilled bills ticked', A.createInvoice(gs, Q).items.length, 0);
+  const dd = A.createInvoice(gs, Q, [Q.sections[0].id]); gs.projects.push(dd); A.deleteInvoice(dd);
+  A.issueInvoice(gs, d2); eq('second issue = 002; a deleted draft takes no number', A.invoiceNo(gs, d2), 'INV/26-27/002');
+  A.cancelInvoice(d1, '  wrong client ');
+  eq('cancelled keeps its number and reason', [A.invoiceNo(gs, d1), d1.status, d1.cancelReason], ['INV/26-27/001', 'Cancelled', 'wrong client']);
+  eq('cancelled bill frees its quote bill; the other is still billed', [...A.billedMap(gs, Q).keys()], [Q.sections[1].id]);
+  const d3 = A.createInvoice(gs, Q); gs.projects.push(d3); A.issueInvoice(gs, d3);
+  eq('after a cancel the next is 003', A.invoiceNo(gs, d3), 'INV/26-27/003');
+  eq('only an issued bill can be cancelled; only a draft deleted', [A.cancelInvoice(d3 && { status: 'Draft' }), A.deleteInvoice(d3)], [null, null]);
+  eq('issuing / cancelling leaves the quote untouched', JSON.stringify(Q), before);
+  const d4 = A.createInvoice(gs, Q, [Q.sections[0].id]); d4.date = '2027-04-01'; A.issueInvoice(gs, d4);
+  eq('issue dated 1 Apr 2027 restarts: INV/27-28/001', A.invoiceNo(gs, d4), 'INV/27-28/001');
+  gs.settings.gst.invPrefix = 'TX'; eq('prefix comes from Settings', A.invoiceNo(gs, d2), 'TX/26-27/002'); gs.settings.gst.invPrefix = 'INV';
+  const Qn = mkq(tq); eq('quote series unaffected by final bills', A.quoteNo(gs, Qn), 'VFX/26-27/002');
+
+  // Who can be billed
+  const Qd = mkq(tq); eq('a Draft quote cannot be billed', [A.canMakeInvoice(Qd).ok, A.createInvoice(gs, Qd)], [false, null]);
+  const Qt = mkq(tq); Qt.mode = 'tiers'; Qt.status = 'Approved'; Qt.sections = [A.newSection('Premium'), A.newSection('Standard')]; lump(Qt.sections[0], 90000); lump(Qt.sections[1], 60000);
+  eq('option quote without an approved option cannot be billed', [A.canMakeInvoice(Qt).ok, A.canMakeInvoice(Qt).reason], [false, 'Choose the approved option first.']);
+  Qt.selectedTier = Qt.sections[1].id; const dt = A.createInvoice(gs, Qt);
+  eq('option quote: one item = the approved option', [dt.items.length, dt.items[0].title, dt.items[0].amount], [1, 'Standard', 60000]);
+  const Sp = mkq(ts); lump(Sp.sections[0], 25000);
+  eq('supervision cannot be billed as Draft, can at Sent', [A.canMakeInvoice(Sp).ok, (Sp.status = 'Sent', A.canMakeInvoice(Sp).ok)], [false, true]);
+  const ds = A.createInvoice(gs, Sp);
+  eq('supervision: one item, supervision bank', [ds.items.length, ds.items[0].title, ds.items[0].amount, ds.bankId], [1, 'On-site supervision', 25000, gs.settings.defaultBank.supervision]);
+
+  // Merge, lists, index
+  const dr1 = A.createInvoice(gs, Qn.status === 'Approved' ? Qn : (Qn.status = 'Approved', lump(Qn.sections[0], 1000), Qn)), dr2 = A.createInvoice(gs, Qt);
+  let mm = A.mergeStores({ settings: gs.settings, projects: [dr1, dr2] }, { settings: gs.settings, projects: [] });
+  eq('merge: two drafts (no number) are not renumbered', [mm.projects.some(x => x.renumbered), mm.projects.map(x => x.seq)], [false, [null, null]]);
+  const x1 = A.clone(d2), x2 = A.clone(d2); x2.id = 'inv_dupe'; x2.createdAt = '2030-01-01T00:00:00.000Z';
+  mm = A.mergeStores({ settings: gs.settings, projects: [x1] }, { settings: gs.settings, projects: [x2] });
+  eq('merge: two issued bills with the same number, the later one renumbered and flagged', [mm.projects.find(x => x.id === 'inv_dupe').renumbered, mm.projects.find(x => x.id === 'inv_dupe').seq], [true, 3]);
+  const e1 = A.clone(dr1), e2 = A.clone(dr1); e1.client = 'phone A'; e1.updatedAt = '2026-12-01T10:00:00.000Z'; e2.client = 'phone B'; e2.updatedAt = '2026-12-01T11:00:00.000Z';
+  eq('merge: draft edited on two devices, newest wins', A.mergeStores({ settings: gs.settings, projects: [e1] }, { settings: gs.settings, projects: [e2] }).projects[0].client, 'phone B');
+  const c1 = A.clone(d2), c2 = A.clone(d2); c1.client = 'edit'; c1.updatedAt = '2026-12-01T10:00:00.000Z'; c2.status = 'Cancelled'; c2.updatedAt = '2026-12-01T12:00:00.000Z';
+  eq('merge: a cancel beats an older edit', A.mergeStores({ settings: gs.settings, projects: [c1] }, { settings: gs.settings, projects: [c2] }).projects[0].status, 'Cancelled');
+  eq('merge: a store with no settings.gst gets the defaults', A.mergeStores({ settings: { updatedAt: '2000-01-01' }, projects: [] }, { settings: { updatedAt: '2000-01-02' }, projects: [] }).settings.gst.rate, 18);
+  eq('isQuote: quotes yes, final bills no', [A.isQuote(Q), A.isQuote(Sp), A.isQuote(d1)], [true, true, false]);
+  const withInv = JSON.stringify(A.buildIndex(gs)), noInv = (() => { const c = { ...gs, projects: gs.projects.filter(A.isQuote) }; return JSON.stringify(A.buildIndex(c)); })();
+  eq('buildIndex with final bills = without them', withInv, noInv);
+  const li = { ...d1, deleted: false, sections: [(() => { const z = A.newSection('zz'); z.lines = [A.newLine('Secret line', 'rate', '10', '999')]; return z; })()] };
+  const ls = { settings: gs.settings, projects: [li] };
+  eq('rateHistory and allDescriptions ignore final bills', [A.rateHistory(ls, 'Secret line', 'x'), A.allDescriptions(ls).includes('Secret line')], [null, false]);
+  eq('dashboardItems ignores final bills', A.dashboardItems(gs, () => true).every(i => i.quotes.every(A.isQuote)), true);
+  eq('projectPending ignores final bills', A.projectPending({ ...d2, status: 'Approved' }), 0);
+  eq('refreshInvoice does nothing once issued', (() => { lump(Q.sections[1], 70000); const r = A.refreshInvoice(gs, d2); lump(Q.sections[1], 50000); return r.items[0].amount; })(), 50000);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

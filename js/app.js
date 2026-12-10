@@ -741,7 +741,7 @@ function driveCard() {
     ${share}`;
 }
 VIEWS.settings = () => {
-  const s = store.settings; const c = s.company;
+  const s = ensureGst(store.settings); const c = s.company; const g = s.gst;
   const connected = Drive.isConnected();
   const theme = (() => { try { return localStorage.getItem('vfxq.theme') || 'system'; } catch { return 'system'; } })();
   const sigs = s.signatories.map(g => `<div class="blk"><div class="grid2">
@@ -772,6 +772,15 @@ VIEWS.settings = () => {
     <div class="grid2"><label class="f">Prefix<input type="text" id="c_pre" data-bind="set:numberPrefix" value="${esc(s.numberPrefix)}"></label>
     <label class="f">Valid for (days)<input type="text" inputmode="numeric" id="c_val" data-bind="set:validityDays" data-int value="${s.validityDays}"></label></div>
     <div class="muted" style="font-size:12.5px">Format: ${esc(s.numberPrefix)}/26-27/001 (supervision bills: ${esc(s.supPrefix)}/26-27/001). Numbers restart at 001 every April (Indian financial year). Revisions print as -R1.</div>
+  </div></details></section>
+  <section class="card"><details class="acc"><summary>GST & final bills</summary><div class="stack">
+    <div class="grid2"><label class="f">GST rate (%)<input type="text" inputmode="decimal" id="g_rate" data-bind="set:gst.rate" data-int value="${g.rate}"></label>
+    <label class="f">Final bill prefix<input type="text" id="g_pre" data-bind="set:gst.invPrefix" value="${esc(g.invPrefix)}"></label></div>
+    <label class="f">Studio legal name<input type="text" id="g_legal" data-bind="set:gst.legalName" value="${esc(g.legalName)}" placeholder="As registered for GST"></label>
+    <label class="f">Studio GSTIN<input type="text" id="g_gstin" data-bind="set:gst.gstin" data-re value="${esc(g.gstin)}" maxlength="15" autocapitalize="characters" style="text-transform:uppercase" placeholder="15 characters"></label>
+    ${g.gstin && g.gstin.trim().length !== 15 ? `<div class="warnbox">A GSTIN has 15 characters; this one has ${g.gstin.trim().length}.</div>` : ''}
+    <label class="f">Studio state<select id="g_state" data-bind="set:gst.state">${GST_STATES.map(([n]) => `<option value="${esc(n)}" ${g.state === n ? 'selected' : ''}>${esc(stateLabel(n))}</option>`).join('')}</select></label>
+    <div class="muted" style="font-size:12.5px">New final bills start at ${esc(String(g.rate))}% GST; the rate can be changed on one bill. Clients in ${esc(g.state)} get CGST + SGST, clients in another state get IGST. Final bills are numbered ${esc(g.invPrefix || 'INV')}/26-27/001, given when a bill is issued. These details are saved with your studio data, not in the app code.</div>
   </div></details></section>
   <section class="card"><details class="acc"><summary>Who signs</summary><div class="stack">${sigs}<button class="btn sm" data-act="addsig" style="justify-self:start">${I.plus}Add signatory</button></div></details></section>
   <section class="card"><details class="acc"><summary>Bank accounts</summary><div class="stack">
@@ -959,7 +968,7 @@ ACT.secdel = el => {
 };
 ACT.copyrates = el => {
   const p = curP(); const sid = el.dataset.s;
-  const others = store.projects.filter(x => !x.deleted && x.id !== p.id).sort((a, b) => new Date(b.date) - new Date(a.date));
+  const others = store.projects.filter(x => !x.deleted && isQuote(x) && x.id !== p.id).sort((a, b) => new Date(b.date) - new Date(a.date));
   openSheet(`<h2>Copy rates from</h2><div class="muted" style="font-size:13px">Lines with the same description get that quote's rate per second.</div>
     <div>${others.map(o => `<div class="list-row" data-act="docopyrates" data-s="${sid}" data-v="${o.id}"><div class="grow"><b>${esc(o.name)}</b><small>${esc(quoteNo(store, o))} · ${esc(o.category)} · ${fmtDate(o.date)}</small></div><span class="chev">›</span></div>`).join('')}</div>
     <button class="btn ghost" data-act="closesheet">Cancel</button>`);

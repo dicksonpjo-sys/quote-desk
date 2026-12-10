@@ -24,6 +24,34 @@ function inr(n) {
   return (neg ? '-' : '') + rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + last3;
 }
 const rs = n => '₹' + inr(n);
+/* Paise in Indian format (v1.8.0): 1,111.05 and 12,34,567.50 */
+const round2 = x => Math.round((num(x) + Number.EPSILON) * 100) / 100;
+function inr2(n) {
+  n = round2(n); const neg = n < 0; const [w, f] = Math.abs(n).toFixed(2).split('.');
+  return (neg ? '-' : '') + inr(w) + '.' + f;
+}
+/* Amount in words, Indian system: "Rupees Fourteen Thousand Five Hundred Sixty Seven Only" */
+const W_ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const W_TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+function wordsBelow1000(n) {
+  const out = [];
+  if (n >= 100) { out.push(W_ONES[Math.floor(n / 100)], 'Hundred'); n %= 100; }
+  if (n >= 20) { out.push(W_TENS[Math.floor(n / 10)]); n %= 10; }
+  if (n > 0) out.push(W_ONES[n]);
+  return out.join(' ');
+}
+function amountInWords(n) {
+  n = Math.round(num(n));
+  if (n === 0) return 'Rupees Zero Only';
+  const neg = n < 0; n = Math.abs(n);
+  const crore = Math.floor(n / 1e7), lakh = Math.floor(n / 1e5) % 100, thou = Math.floor(n / 1e3) % 100, rest = n % 1000;
+  const parts = [];
+  if (crore) parts.push(wordsBelow1000(crore) + ' Crore');
+  if (lakh) parts.push(wordsBelow1000(lakh) + ' Lakh');
+  if (thou) parts.push(wordsBelow1000(thou) + ' Thousand');
+  if (rest) parts.push(wordsBelow1000(rest));
+  return 'Rupees ' + (neg ? 'Minus ' : '') + parts.join(' ') + ' Only';
+}
 const mmss = s => { s = Math.round(num(s)); return pad2(Math.floor(s / 60)) + ':' + pad2(s % 60); };
 const fmtDate = iso => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}-${m}-${y}`; };
 function addDays(iso, days) {
@@ -39,6 +67,27 @@ function fyOf(iso) {
 
 const STATUSES = ['Draft', 'Sent', 'Approved', 'In Progress', 'Closed', 'Lost'];
 const PAY_STATUSES = ['Pending', 'Partial', 'Paid'];
+
+/* ---------------- GST (v1.8.0) ---------------- */
+/* GST state / UT codes as on the GST portal's state code list (services.gst.gov.in, "State Code" list).
+   TO VERIFY: written from memory by the Build chat, because the GST/CBIC sites were not reachable from the
+   build environment (10 Dec 2026). Codes 25 and 28 are retired and not listed. */
+const GST_STATES = [
+  ['Jammu and Kashmir', '01'], ['Himachal Pradesh', '02'], ['Punjab', '03'], ['Chandigarh', '04'], ['Uttarakhand', '05'],
+  ['Haryana', '06'], ['Delhi', '07'], ['Rajasthan', '08'], ['Uttar Pradesh', '09'], ['Bihar', '10'], ['Sikkim', '11'],
+  ['Arunachal Pradesh', '12'], ['Nagaland', '13'], ['Manipur', '14'], ['Mizoram', '15'], ['Tripura', '16'], ['Meghalaya', '17'],
+  ['Assam', '18'], ['West Bengal', '19'], ['Jharkhand', '20'], ['Odisha', '21'], ['Chhattisgarh', '22'], ['Madhya Pradesh', '23'],
+  ['Gujarat', '24'], ['Dadra and Nagar Haveli and Daman and Diu', '26'], ['Maharashtra', '27'], ['Karnataka', '29'], ['Goa', '30'],
+  ['Lakshadweep', '31'], ['Kerala', '32'], ['Tamil Nadu', '33'], ['Puducherry', '34'], ['Andaman and Nicobar Islands', '35'],
+  ['Telangana', '36'], ['Andhra Pradesh', '37'], ['Ladakh', '38'], ['Other Territory', '97']
+];
+const stateCode = name => (GST_STATES.find(x => x[0] === name) || [])[1] || '';
+const stateLabel = name => name ? name + (stateCode(name) ? ' (' + stateCode(name) + ')' : '') : '';
+/* settings.gst always exists with every key (old phones and old files have none). */
+function ensureGst(settings) {
+  settings.gst = { ...defaultSettings().gst, ...(settings.gst || {}) };
+  return settings;
+}
 
 /* ---------------- Defaults ---------------- */
 function defaultSettings() {
@@ -76,6 +125,8 @@ function defaultSettings() {
         accNo: '', ifsc: '', branch: '', mobile: '' }
     ],
     defaultBank: { quote: 'bank_studio', supervision: 'bank_dickson' },
+    /* GST & final bills (v1.8.0). Typed by the owner in Settings; no studio GSTIN or legal name in this public code. */
+    gst: { rate: 18, gstin: '', legalName: '', state: 'Kerala', invPrefix: 'INV' },
     supPrefix: 'SUP',
     supDayRate: 5000,
     supItems: ['VFX Supervision', 'Travel', 'Fuel', 'Food', 'Stay', 'Local conveyance', 'Equipment'],
@@ -206,6 +257,8 @@ function normalizeProject(p) {
 }
 function normalizeStore(s) { (s?.projects || []).forEach(normalizeProject); return s; }
 const kindOf = p => p.kind || 'quote';
+/* A quote or a supervision bill; false for a final bill (kind 'invoice'). Every quote list uses this. */
+const isQuote = p => kindOf(p) !== 'invoice';
 function newSection(name = '') {
   return {
     id: uid('sec'), name, summaryDesc: '', subtitle: '', lines: [newLine()],
@@ -254,6 +307,12 @@ function nextSeq(store, fy, kind = 'quote') {
 function quoteNo(store, p, withRev = true) {
   const pre = (kindOf(p) === 'supervision' ? store.settings.supPrefix || 'SUP' : store.settings.numberPrefix || 'VFX').trim();
   return `${pre}/${p.fy}/${pad3(p.seq)}` + (withRev && p.rev > 0 ? `-R${p.rev}` : '');
+}
+
+/* Final bill number: INV/26-27/001. A Draft has no number yet (given at Issue). */
+function invoiceNo(store, inv) {
+  if (inv.seq == null) return 'Draft';
+  return `${(ensureGst(store.settings).gst.invPrefix || 'INV').trim()}/${inv.fy}/${pad3(inv.seq)}`;
 }
 
 /* ---------------- Calculations ---------------- */
@@ -332,7 +391,7 @@ function bankOf(store, p) {
   const s = store.settings;
   return s.banks.find(b => b.id === p.bankId) || s.banks.find(b => b.id === s.defaultBank[kindOf(p)]) || s.banks[0];
 }
-function projectPending(p) { return isCommitted(p) ? Math.max(0, projectValue(p) - projectReceived(p)) : 0; }
+function projectPending(p) { return isQuote(p) && isCommitted(p) ? Math.max(0, projectValue(p) - projectReceived(p)) : 0; }
 function validTill(p) { return addDays(p.date, p.validDays); }
 function daysLeft(p) {
   const t = new Date(validTill(p) + 'T23:59:59'); return Math.ceil((t - new Date()) / 86400000);
@@ -343,7 +402,7 @@ function rateHistory(store, desc, category, excludeId) {
   const key = desc.trim().toLowerCase(); if (!key) return null;
   let best = null;
   for (const p of store.projects) {
-    if (p.deleted || p.id === excludeId) continue;
+    if (p.deleted || p.id === excludeId || !isQuote(p)) continue;
     for (const s of p.sections) for (const l of s.lines) {
       if (l.type !== 'rate' || !num(l.rate) || l.desc.trim().toLowerCase() !== key) continue;
       const score = (p.category === category ? 1 : 0) * 1e13 + new Date(p.date).getTime();
@@ -354,7 +413,7 @@ function rateHistory(store, desc, category, excludeId) {
 }
 function allDescriptions(store) {
   const set = new Set(store.settings.departments);
-  for (const p of store.projects) if (!p.deleted) for (const s of p.sections) for (const l of s.lines) if (l.desc.trim()) set.add(l.desc.trim());
+  for (const p of store.projects) if (!p.deleted && isQuote(p)) for (const s of p.sections) for (const l of s.lines) if (l.desc.trim()) set.add(l.desc.trim());
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
@@ -366,7 +425,7 @@ function loadStore() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      s.settings = { ...defaultSettings(), ...s.settings };
+      s.settings = ensureGst({ ...defaultSettings(), ...s.settings });
       s.projects = s.projects || []; s.meta = s.meta || {};
       return normalizeStore(s);
     }
@@ -382,6 +441,7 @@ function saveLocal(store) {
 function mergeStores(a, b) {
   const out = { schema: 1, meta: { ...(a.meta || {}) } };
   out.settings = (new Date(b.settings?.updatedAt || 0) > new Date(a.settings?.updatedAt || 0)) ? b.settings : a.settings;
+  ensureGst(out.settings);
   const map = new Map();
   for (const p of [...(a.projects || []), ...(b.projects || [])]) {
     const cur = map.get(p.id);
@@ -390,7 +450,8 @@ function mergeStores(a, b) {
   out.projects = [...map.values()].map(normalizeProject);
   // Two devices offline could hand out the same number: renumber the later one.
   const seen = new Map();
-  for (const p of [...out.projects].filter(p => !p.deleted).sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt))) {
+  // Drafts of final bills have no number yet (seq null): never a clash.
+  for (const p of [...out.projects].filter(p => !p.deleted && p.seq != null).sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt))) {
     const k = kindOf(p) + p.fy + '/' + p.seq;
     if (seen.has(k)) { p.seq = nextSeq(out, p.fy, kindOf(p)); p.updatedAt = nowISO(); p.renumbered = true; }
     seen.set(kindOf(p) + p.fy + '/' + p.seq, p.id);
@@ -401,7 +462,7 @@ function mergeStores(a, b) {
 /* ---------------- Project groups (v1.5.0) ----------------
    Quotes for the same film (e.g. Mayan's first quote and its later additional quotes) can be grouped.
    Each keeps its own number, PDF and payments; p.groupId = the id of the quote the group started from. */
-function groupMembers(store, gid) { return gid ? store.projects.filter(p => !p.deleted && p.groupId === gid) : []; }
+function groupMembers(store, gid) { return gid ? store.projects.filter(p => !p.deleted && isQuote(p) && p.groupId === gid) : []; }
 function groupName(store, gid) {
   const m = groupMembers(store, gid);
   const lead = m.find(p => p.id === gid) || m.slice().sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0];
@@ -421,7 +482,7 @@ const SORTS = {
 function dashboardItems(store, match, sortKey = 'updated') {
   const cmp = (SORTS[sortKey] || SORTS.updated)[1];
   const items = [], seen = new Set();
-  for (const p of store.projects.filter(x => !x.deleted && match(x))) {
+  for (const p of store.projects.filter(x => !x.deleted && isQuote(x) && match(x))) {
     if (!p.groupId || groupMembers(store, p.groupId).length < 2) { items.push({ lead: p, quotes: [p] }); continue; }
     if (seen.has(p.groupId)) continue;
     seen.add(p.groupId);
@@ -446,7 +507,7 @@ function indexBill(p, sec, i) {
   };
 }
 function buildIndex(store) {
-  const quotes = store.projects.filter(p => !p.deleted).map(p => {
+  const quotes = store.projects.filter(p => !p.deleted && isQuote(p)).map(p => {
     const sup = kindOf(p) === 'supervision', tiers = p.mode === 'tiers';
     // Quality options: only the option the client approved is reported (Dickson, 23 Nov 2026).
     const chosen = tiers ? p.sections.findIndex(s => s.id === p.selectedTier) : -1;
@@ -467,6 +528,108 @@ function buildIndex(store) {
     };
   }).sort((a, b) => String(b.quoteDate).localeCompare(String(a.quoteDate)) || a.quoteNo.localeCompare(b.quoteNo));
   return { schema: 1, app: 'VishwaaFX Quote Desk', appVersion: APP_VERSION, currency: 'INR', gst: 'excluded', quotes };
+}
+
+/* ---------------- Final bills with GST (v1.8.0, checkpoint 1: data only, no screens yet) ----------------
+   A final bill is a record in store.projects with kind 'invoice' (spec docs/specs/v1.8.0-gst-bill.md).
+   Nothing here ever changes the quote it is made from. */
+const INVOICE_OPEN = ['Draft', 'Issued'];   // statuses that count a quote bill as billed
+/* GST on the taxable amount. intra = CGST + SGST halves, inter = IGST; grand total rounded to the rupee. */
+function gstTotals(taxable, rate, supply) {
+  taxable = round2(taxable); rate = num(rate);
+  const half = supply === 'intra' ? round2(taxable * rate / 2 / 100) : 0;
+  const igst = supply === 'intra' ? 0 : round2(taxable * rate / 100);
+  const exact = round2(taxable + half + half + igst);
+  const grand = Math.round(exact);
+  return { taxable, cgst: half, sgst: half, igst, roundOff: round2(grand - exact), grand };
+}
+/* Client in the studio's state -> 'intra' (CGST + SGST); anywhere else -> 'inter' (IGST). */
+function supplyOf(store, inv) {
+  return (inv.buyer?.state || '') === ensureGst(store.settings).gst.state ? 'intra' : 'inter';
+}
+/* Live figures while Draft; frozen at Issue. */
+function recalcInvoice(store, inv) {
+  inv.supply = supplyOf(store, inv);
+  inv.totals = gstTotals(inv.items.reduce((a, it) => a + num(it.amount), 0), inv.gstRate, inv.supply);
+  return inv;
+}
+/* sec.id -> the open (Draft or Issued) final bill that has it. Cancelled and deleted bills free a quote bill. */
+function billedMap(store, quote) {
+  const m = new Map();
+  for (const inv of store.projects) {
+    if (kindOf(inv) !== 'invoice' || inv.deleted || inv.quoteId !== quote.id || !INVOICE_OPEN.includes(inv.status)) continue;
+    for (const it of inv.items || []) if (!m.has(it.billId)) m.set(it.billId, inv);
+  }
+  return m;
+}
+/* The quote bills a final bill can take: one per section; option quotes only the approved option. */
+function invoiceItemsFor(quote) {
+  const sup = kindOf(quote) === 'supervision';
+  const secs = quote.mode === 'tiers' ? quote.sections.filter(s => s.id === quote.selectedTier) : quote.sections;
+  return secs.map(sec => {
+    const i = quote.sections.indexOf(sec);
+    let title = secTitle(quote, i);
+    if (sup) { const h = (sec.name || '').trim(); title = 'On-site supervision' + (h && h.toLowerCase() !== 'supervision' ? ' – ' + h : ''); }
+    return { billId: sec.id, title, amount: secNet(sec) };
+  });
+}
+/* { ok, reason }: D5, committed quotes only; option quotes need the approved option chosen. */
+function canMakeInvoice(quote) {
+  if (!quote || quote.deleted || !isQuote(quote)) return { ok: false, reason: 'Final bills are made from quotes.' };
+  if (!isCommitted(quote)) return { ok: false, reason: kindOf(quote) === 'supervision' ? 'A final bill can be made once the quote is Sent.' : 'A final bill can be made once the quote is Approved.' };
+  if (quote.mode === 'tiers' && !quote.sections.some(s => s.id === quote.selectedTier)) return { ok: false, reason: 'Choose the approved option first.' };
+  return { ok: true, reason: '' };
+}
+/* New Draft final bill (not yet in the store). billIds = quote bills to tick; default = the unbilled ones. */
+function createInvoice(store, quote, billIds) {
+  if (!canMakeInvoice(quote).ok) return null;
+  const s = ensureGst(store.settings), billed = billedMap(store, quote), all = invoiceItemsFor(quote);
+  const want = billIds || all.filter(it => !billed.has(it.billId)).map(it => it.billId);
+  const items = all.filter(it => want.includes(it.billId));
+  const date = todayStr(), now = nowISO();
+  const inv = {
+    id: uid('inv'), kind: 'invoice', quoteId: quote.id, quoteNo: quoteNo(store, quote),
+    fy: fyOf(date), seq: null, rev: 0, status: 'Draft', date, issuedAt: '', cancelledAt: '', cancelReason: '',
+    name: quote.name, client: quote.client || '', clientLabel: quote.clientLabel || 'Production', projectLabel: quote.projectLabel || 'Project',
+    buyer: { name: quote.client || '', gstin: '', address: '', state: s.gst.state },
+    supply: 'intra', gstRate: s.gst.rate, items,
+    totals: gstTotals(0, s.gst.rate, 'intra'),
+    bankId: bankOf(store, quote)?.id || quote.bankId || '', signatoryId: quote.signatoryId,
+    pdf: { title: 'TAX INVOICE', copyLabel: 'ORIGINAL', showSignature: quote.pdf?.showSignature !== false },
+    sections: [], blocks: [], revisions: [], mode: 'invoice',
+    lastPdf: null, createdAt: now, updatedAt: now, deleted: false
+  };
+  return recalcInvoice(store, inv);
+}
+/* Draft only: re-read the amounts and headings of the ticked quote bills from the quote (keeps the ticks). */
+function refreshInvoice(store, inv) {
+  const quote = store.projects.find(p => p.id === inv.quoteId);
+  if (!quote || inv.status !== 'Draft') return inv;
+  const fresh = invoiceItemsFor(quote);
+  inv.items = inv.items.map(it => fresh.find(f => f.billId === it.billId)).filter(Boolean);
+  inv.quoteNo = quoteNo(store, quote); inv.updatedAt = nowISO();
+  return recalcInvoice(store, inv);
+}
+/* Draft -> Issued. The caller syncs first (so the number is taken from the studio file), then saves and syncs. */
+function issueInvoice(store, inv, date) {
+  if (inv.status !== 'Draft' || !inv.items.length) return null;
+  if (date) inv.date = date;
+  inv.fy = fyOf(inv.date); inv.seq = nextSeq(store, inv.fy, 'invoice');
+  recalcInvoice(store, inv);
+  inv.status = 'Issued'; inv.issuedAt = nowISO(); inv.updatedAt = nowISO();
+  return inv;
+}
+/* Issued -> Cancelled. The number is kept. */
+function cancelInvoice(inv, reason) {
+  if (inv.status !== 'Issued') return null;
+  inv.status = 'Cancelled'; inv.cancelledAt = nowISO(); inv.cancelReason = String(reason || '').trim(); inv.updatedAt = nowISO();
+  return inv;
+}
+/* Draft only; soft delete so it syncs. */
+function deleteInvoice(inv) {
+  if (inv.status !== 'Draft') return null;
+  inv.deleted = true; inv.updatedAt = nowISO();
+  return inv;
 }
 
 /* ---------------- Versions (v1.4.0) ----------------
