@@ -9,6 +9,8 @@ Releases → Draft a new release → Choose a tag: type `v1.7.1` → Target: com
 → Publish. Then the Desk checks the tag and merges v1.8.0 into `main` (= live).
 
 For the next Desk:
+- 12 Dec 2026 03:03 IST: Dickson asked if "Claude duet" could add the tag; the Desk said no other Claude should do what the
+  safety check blocked. His pop-up answer: **Wait**. v1.8.0 stays on `build-v1.8.0`, not live, until he says go.
 - 11 Dec 2026 01:02 IST: Dickson chose (pop-up) "Go live, test without Issue": merge = live, then on his phone: open the app,
   Settings → GST & final bills, a draft from a real Approved quote, its draft PDF, Delete draft. No real number used.
   Tag v1.7.1 push refused (git 403; GitHub API route denied by the auto-mode check: do not retry by other routes).
