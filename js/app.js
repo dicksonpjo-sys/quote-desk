@@ -2070,33 +2070,34 @@ ACT.allpages = () => {
   const boxes = [...document.querySelectorAll('#viewer [data-pg]')]; const all = boxes.every(b => b.checked);
   boxes.forEach(b => b.checked = !all); updatePageSel();
 };
-async function exportBytes() {
+/* doc: the lastPdf taken at the tap. Another PDF may be opened before a build or upload ends (v1.12.8). */
+async function exportBytes(doc) {
   const sel = selectedPages();
   if (!sel.length) { toast('Tick at least one page to export.'); return null; }
-  if (sel.length === lastPdf.n) return { bytes: lastPdf.bytes, name: lastPdf.name };
-  const bytes = lastPdf.build ? await lastPdf.build({ pages: sel }) : await QuotePDF.build(store, lastPdf.p, { pages: sel });
-  return { bytes, name: lastPdf.name.replace(/\.pdf$/, ` (page${sel.length > 1 ? 's' : ''} ${sel.map(i => i + 1).join('-')}).pdf`) };
+  if (sel.length === doc.n) return { bytes: doc.bytes, name: doc.name };
+  const bytes = doc.build ? await doc.build({ pages: sel }) : await QuotePDF.build(store, doc.p, { pages: sel });
+  return { bytes, name: doc.name.replace(/\.pdf$/, ` (page${sel.length > 1 ? 's' : ''} ${sel.map(i => i + 1).join('-')}).pdf`) };
 }
 ACT.sharepdf = async () => {
-  if (!lastPdf) return;
-  const out = await exportBytes(); if (!out) return;
+  const doc = lastPdf; if (!doc) return;
+  const out = await exportBytes(doc); if (!out) return;
   const file = new File([out.bytes], out.name, { type: 'application/pdf' });
-  if (Drive.isConnected() && Drive.token()) saveToDrive(out, true);
+  if (Drive.isConnected() && Drive.token()) saveToDrive(doc, out, true);
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: out.name }); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
   downloadBlob(file, out.name);
 };
-ACT.drivepdf = async () => { if (!lastPdf) return; const out = await exportBytes(); if (out) saveToDrive(out, false); };
-async function saveToDrive(out, quiet) {
-  if (lastPdf?.draft) return; // a Draft final bill PDF is for checking only, never saved to Drive
+ACT.drivepdf = async () => { const doc = lastPdf; if (!doc) return; const out = await exportBytes(doc); if (out) saveToDrive(doc, out, false); };
+async function saveToDrive(doc, out, quiet) {
+  if (doc.draft) return; // a Draft final bill PDF is for checking only, never saved to Drive
   if (!Drive.token()) { toast('Drive needs reconnecting. Tap the sync button at the top.'); return; }
   try {
     if (!quiet) toast('Saving to Drive…');
-    const r = await Drive.savePdf(out.name, lastPdf.folder, out.bytes);
-    const real = store.projects.find(x => x.id === lastPdf.p.id);
-    if (real && lastPdf.current && r?.id) { real.lastPdf = { id: r.id, name: out.name, at: nowISO() }; touchP(real); } // PDF link for Studio Console
-    toast(`Saved to Drive › ${Drive.FOLDER} › PDF › ${lastPdf.folder}`, 3500);
+    const r = await Drive.savePdf(out.name, doc.folder, out.bytes);
+    const real = store.projects.find(x => x.id === doc.p.id);
+    if (real && doc.current && r?.id) { real.lastPdf = { id: r.id, name: out.name, at: nowISO() }; touchP(real); } // PDF link for Studio Console
+    toast(`Saved to Drive › ${Drive.FOLDER} › PDF › ${doc.folder}`, 3500);
   } catch (e) { toast('Drive save failed: ' + e.message, 4000); }
 }
 

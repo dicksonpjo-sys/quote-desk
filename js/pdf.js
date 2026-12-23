@@ -548,5 +548,14 @@ const QuotePDF = (() => {
   function folderName(store, p) {
     return `${quoteNo(store, p, false).replace(/\//g, '-')} ${p.name}`.replace(/[\\/:*?"<>|]+/g, ' ').trim();
   }
-  return { build, buildProject, buildInvoice, invoiceFileName, fileName, folderName, projectFileName, projectFolderName };
+  /* One PDF at a time (v1.12.8): the builders share the open document above, so each waits its turn,
+     in the order asked. A build that fails gives its error to its own caller and frees the queue. */
+  let queue = Promise.resolve();
+  const inTurn = make => (...args) => {
+    const out = queue.then(() => make(...args));
+    queue = out.catch(() => {});
+    return out;
+  };
+  return { build: inTurn(build), buildProject: inTurn(buildProject), buildInvoice: inTurn(buildInvoice),
+    invoiceFileName, fileName, folderName, projectFileName, projectFolderName };
 })();
