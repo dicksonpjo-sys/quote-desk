@@ -54,8 +54,9 @@ const LOCK_OK = new Set(['lockauth', 'locksetup', 'lockcid', 'lockcidreset', 'st
 const VIEW_OK = new Set(['opengroup', 'projpdf', 'expandall', 'viewver', 'compare', 'back', 'cat', 'closesheet', 'closeviewer', 'confirmok', 'connect', 'disconnect', 'drivebackups', 'export', 'kind', 'open', 'openbill', 'opentot', 'openinv', 'openq', 'pdf', 'invpdf', 'allpages', 'reauth', 'sharepdf', 'syncnow', 'syncpill', 'tab', 'setsec', 'setitem', 'settheme', 'filter', 'setstatus', 'setsort', 'studiopaste', 'studiocheck', 'studioswitch', 'studiomine', 'studioback', 'lockcid', 'lockcidreset', 'keys']);
 /* what the screens call the thing in the hand: a mouse means it is not a phone (card T25, D4) */
 const dev = () => MOUSE.matches ? 'device' : 'phone';
-function touchP(p) { p.updatedAt = nowISO(); record(p); persist(); }
-function touchS() { store.settings.updatedAt = nowISO(); persist(); }
+let edits = 0; // v1.12.5: tells a running sync that something was edited after it began
+function touchP(p) { p.updatedAt = nowISO(); edits++; record(p); persist(); }
+function touchS() { store.settings.updatedAt = nowISO(); edits++; persist(); }
 
 function toast(msg, ms = 2600, undo) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
@@ -2273,8 +2274,7 @@ ACT.issueinv = () => {
 async function issueFlow(id) {
   for (let i = 0; i < 40 && syncing; i++) await new Promise(r => setTimeout(r, 300));
   toast('Syncing before the number is given…');
-  await runSync();
-  if (syncState !== 'ok') return toast('Could not sync, so nothing was issued. Try again when connected.', 4000);
+  if (!await runSync()) return toast('Could not sync, so nothing was issued. Try again when connected.', 4000);
   const inv = store.projects.find(x => x.id === id);
   if (!inv || inv.deleted || inv.status !== 'Draft') { render(); return toast('This bill was changed on another device. Check it before issuing.', 4000); }
   if (!['owner', 'shared'].includes(store.meta.syncMode)) return toast('This account cannot issue bills.', 3500);
@@ -2306,20 +2306,28 @@ async function runSync(manual = false) {
   if (!Drive.token() || Drive.needsUpgrade()) { setSync('off'); if (manual) Drive.authorize(); return; }
   if (syncing) { scheduleSync(1500); return; }
   syncing = true; setSync('busy');
+  const studioNow = () => Drive.studio()?.folderId || '', studio = studioNow(), editsBefore = edits;
   try {
     const before = JSON.stringify(store.projects); const modeBefore = store.meta.syncMode;
     const wasOpen = unlocked();
     const merged = await Drive.sync(store);
-    store = merged; saveLocal(store); setSync('ok'); studioErr = false; afterSync();
-    if (!applyGate()) { render(true); return; }
-    if (!wasOpen) { render(true); return; }
+    if (studioNow() !== studio) return; // the studio was switched meanwhile: this late result belongs to the old one
+    // v1.12.5: merge once more with what is in memory, so nothing added or edited during the sync is lost
+    store = merged.meta.syncMode === 'view' ? merged : { ...mergeStores(store, merged), meta: merged.meta };
+    const unsent = edits !== editsBefore && merged.meta.syncMode !== 'view';
+    saveLocal(store); setSync(unsent ? 'busy' : 'ok'); studioErr = false; afterSync();
+    if (unsent) scheduleSync(2000);
+    if (!applyGate()) { render(true); return true; }
+    if (!wasOpen) { render(true); return true; }
     if (store.meta.syncMode !== modeBefore) render();
     else if (JSON.stringify(store.projects) !== before && ['home', 'start', 'settings'].includes(route.name)) render();
     else if (route.name === 'settings') render();
     else refreshPane();
-    if (manual) toast('Synced with Google Drive.');
+    if (manual && !unsent) toast('Synced with Google Drive.');
+    return true;
   } catch (e) {
-    console.warn(e); setSync(e.code === 'AUTH' ? 'off' : 'err'); studioErr = e.code === 'STUDIO'; if (studioErr && route.name === 'settings') render();
+    console.warn(e);
+    if (studioNow() !== studio) return; setSync(e.code === 'AUTH' ? 'off' : 'err'); studioErr = e.code === 'STUDIO'; if (studioErr && route.name === 'settings') render();
     if (!unlocked()) { lockBtn = 'Sign in with Google'; lockMsg = `Could not check access: ${esc(e.message)}.`; render(); }
     if (manual) toast(e.code === 'AUTH' ? e.message + '. Tap “Reconnect Drive”.' : 'Sync failed: ' + e.message, 4000);
   } finally { syncing = false; }
