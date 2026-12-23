@@ -51,8 +51,10 @@ function persist() {
 /* View only accounts (v1.3.1): quotes open and PDFs preview, nothing can be changed. */
 const readOnly = () => Drive.isConnected() && store.meta.syncMode === 'view';
 const LOCK_OK = new Set(['lockauth', 'locksetup', 'lockcid', 'lockcidreset', 'studiopaste', 'studiocheck', 'studioswitch', 'studiomine', 'studioback', 'closesheet', 'confirmok']); // v1.11.0
-const VIEW_OK = new Set(['opengroup', 'projpdf', 'expandall', 'viewver', 'compare', 'back', 'cat', 'closesheet', 'closeviewer', 'confirmok', 'connect', 'disconnect', 'drivebackups', 'export', 'kind', 'open', 'openbill', 'opentot', 'openinv', 'openq', 'pdf', 'invpdf', 'allpages', 'reauth', 'sharepdf', 'syncnow', 'syncpill', 'tab', 'setsec', 'setitem', 'settheme', 'filter', 'setstatus', 'setsort', 'studiopaste', 'studiocheck', 'studioswitch', 'studiomine', 'studioback', 'lockcid', 'lockcidreset']);
-function touchP(p) { p.updatedAt = nowISO(); persist(); }
+const VIEW_OK = new Set(['opengroup', 'projpdf', 'expandall', 'viewver', 'compare', 'back', 'cat', 'closesheet', 'closeviewer', 'confirmok', 'connect', 'disconnect', 'drivebackups', 'export', 'kind', 'open', 'openbill', 'opentot', 'openinv', 'openq', 'pdf', 'invpdf', 'allpages', 'reauth', 'sharepdf', 'syncnow', 'syncpill', 'tab', 'setsec', 'setitem', 'settheme', 'filter', 'setstatus', 'setsort', 'studiopaste', 'studiocheck', 'studioswitch', 'studiomine', 'studioback', 'lockcid', 'lockcidreset', 'keys']);
+/* what the screens call the thing in the hand: a mouse means it is not a phone (card T25, D4) */
+const dev = () => MOUSE.matches ? 'device' : 'phone';
+function touchP(p) { p.updatedAt = nowISO(); record(p); persist(); }
 function touchS() { store.settings.updatedAt = nowISO(); persist(); }
 
 function toast(msg, ms = 2600, undo) {
@@ -108,7 +110,7 @@ window.addEventListener('popstate', e => {
 
 /* ---------------- sign-in lock (v1.3.2) ----------------
    The app is public code, so nothing opens until a Google account that can open the studio data
-   (vishwaafxacc, or anyone on its Who has access list) has been checked against Drive on this browser.
+   (the studio account, or anyone on its Who has access list) has been checked against Drive on this browser.
    A checked browser keeps working offline for up to 30 days without a new check. */
 const GATE_KEY = 'vfxq.allowed', GATE_DAYS = 30;
 const gateGet = () => { try { return JSON.parse(localStorage.getItem(GATE_KEY) || 'null'); } catch { return null; } };
@@ -116,7 +118,8 @@ const gateSet = email => { try { localStorage.setItem(GATE_KEY, JSON.stringify({
 const gateClear = () => { try { localStorage.removeItem(GATE_KEY); } catch {} };
 let lockMsg = '', lockBtn = '', lockSetup = false, studioErr = false;
 /* v1.11.0: the studio's name on screens: VishwaaFX for the default studio, the folder's name for a linked one. */
-const studioName = () => Drive.studio()?.name || 'VishwaaFX';
+const studioName = () => Drive.studio()?.name || (isDemo() ? 'demo' : 'VishwaaFX');
+const demoPill = () => isDemo() ? '<span class="demopill">DEMO</span>' : '';
 function unlocked() {
   const g = gateGet();
   if (!g || !Drive.isConnected()) return false;
@@ -131,7 +134,9 @@ function applyGate() {
   if (mode === 'noaccess') {
     gateClear(); store = emptyStore(); store.meta = { syncMode: 'noaccess', syncAccount: who }; saveLocal(store); route = { name: 'home', kind: 'quote' };
     lockBtn = 'Sign in with another account';
-    lockMsg = `<b>${esc(who || 'This account')}</b> does not have access to the ${esc(studioName())} studio data. Ask ${esc(Drive.owner())} to add it, or sign in with another account.`;
+    lockMsg = isDemo() && !Drive.studio()
+      ? `<b>${esc(who || 'This account')}</b> has no demo studio on this phone yet. Nothing was written to Drive. Use your own Drive, or connect a studio you were given a link to.`
+      : `<b>${esc(who || 'This account')}</b> does not have access to the ${esc(studioName())} studio data. Ask ${esc(Drive.owner())} to add it, or sign in with another account.`;
   }
   return false;
 }
@@ -142,20 +147,22 @@ function lockView() {
   if (lockMsg) { msg = lockMsg; btn = `<button class="btn primary" data-act="lockauth">${lockBtn}</button>`; }
   else if (!online) { msg = 'Connect to the internet once so this account can be checked.'; btn = ''; }
   else if (connected && Drive.token() && !Drive.needsUpgrade()) { msg = `Checking access${who ? ' for <b>' + esc(who) + '</b>' : ''}…`; btn = `<button class="btn" data-act="lockauth">Use another account</button>`; }
+  else if (!Drive.clientId()) { msg = `This copy has no Google sign-in set up yet. Add its Client ID below${isDemo() ? ' (the demo has its own, made in its own Google project)' : ''}.`; btn = ''; }
   else { msg = `Only ${esc(studioName())} studio accounts can open this app. Sign in with your Google account to continue.`; btn = `<button class="btn primary" data-act="lockauth">Sign in with Google</button>`; }
   const noaccess = store.meta?.syncMode === 'noaccess' && connected;
-  const studios = noaccess ? `<div class="stack" style="text-align:left"><div class="muted" style="font-size:12.5px">This account is not part of the ${esc(studioName())} studio. You can connect a studio you were given a link to, or start your own.</div>
+  const studios = noaccess ? `<div class="stack" style="text-align:left"><div class="muted" style="font-size:12.5px">${isDemo() && !Drive.studio() ? 'This account has no demo studio yet.' : 'This account is not part of the ' + esc(studioName()) + ' studio.'} You can connect a studio you were given a link to, or start your own.</div>
       <button class="btn" data-act="studiopaste">Connect another studio</button><button class="btn" data-act="studiomine">Use my own Drive</button>
-      ${Drive.studio() ? `<button class="btn ghost" data-act="studioback">Back to the default studio</button>` : ''}</div>` : '';
-  const setup = `<button class="btn ghost sm" data-act="locksetup" style="justify-self:center">${lockSetup ? 'Hide' : 'Set up this copy'}</button>
-    ${lockSetup ? `<div class="stack" style="text-align:left">
+      ${Drive.studio() && !isDemo() ? `<button class="btn ghost" data-act="studioback">Back to the default studio</button>` : ''}</div>` : '';
+  const showSetup = lockSetup || !Drive.clientId();
+  const setup = `<button class="btn ghost sm" data-act="locksetup" style="justify-self:center">${showSetup ? 'Hide' : 'Set up this copy'}</button>
+    ${showSetup ? `<div class="stack" style="text-align:left">
       <div class="muted" style="font-size:12.5px">Every copy of this app hosted at its own address needs its own Google sign-in Client ID, made in the owner's Google Cloud (see SETUP.md).</div>
       <label class="f">Google OAuth Client ID<input type="text" id="cid" value="${esc(Drive.clientId())}" placeholder="xxxxxxxx.apps.googleusercontent.com"></label>
       <div class="f" style="font-size:12px">Add this as the authorised redirect URI and JavaScript origin<div class="codebox">${esc(Drive.redirectUri())}</div><div class="codebox">${esc(location.origin)}</div></div>
       <div class="row"><button class="btn ${btn.includes('primary') ? '' : 'primary'}" data-act="lockcid">Save</button><button class="btn" data-act="lockcidreset">Use the built-in one</button></div></div>` : ''}`;
   return `<main class="wrap lock"><section class="card stack" style="text-align:center;margin-top:12vh">
     <img src="icons/mark.png" alt="" style="width:56px;height:56px;margin:0 auto">
-    <h2 style="justify-content:center">VishwaaFX Quote Desk</h2>
+    <h2 style="justify-content:center">VishwaaFX Quote Desk${demoPill()}</h2>
     <div class="muted" style="font-size:14px">${msg}</div>${btn}${studios}${setup}
     <div class="muted" style="font-size:12px">Accounts are added by the studio account in Settings → Who has access.</div></section></main>`;
 }
@@ -232,7 +239,7 @@ function render(resetScroll = false) {
     <header class="topbar"><div class="topbar-in">
       ${v.back ? `<button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button>` : `<img class="mark" src="icons/mark.png" alt="VishwaaFX">`}
       <div class="ttl">${esc(v.title)}${v.sub ? `<small>${esc(v.sub)}</small>` : ''}</div>
-      ${syncPill()}
+      ${demoPill()}${syncPill()}
       ${v.right || ''}
     </div></header>
     <main class="wrap">${v.body}</main>
@@ -249,6 +256,7 @@ function render(resetScroll = false) {
   document.body.classList.toggle('has-bar', !!v.bar);
   if (readOnly()) document.querySelectorAll('main [data-bind], main [data-draft]').forEach(f => { f.disabled = true; });
   refresh();
+  histDraw();
   prepKeys($app());
   // computer keyboard: the cursor stays on what it was on, or lands on the new page, so the ring is never lost
   if (byKey && MOUSE.matches && (document.activeElement === document.body) && !focusMark(resetScroll ? '' : held, $app())) $app().querySelector('.topbar button.iconbtn, main button, main [tabindex="0"]')?.focus({ preventScroll: true });
@@ -356,6 +364,7 @@ function applyBind(el) {
   if (el.dataset.lines !== undefined) v = String(v).split('\n').map(x => x.trim()).filter(Boolean);
   if (el.dataset.int !== undefined) v = num(v);
   t.obj[t.key] = v;
+  histBox = typingBox(el) ? boxSession : 0; // all typing in one box is one step
   if (t.scope === 'p' && cp && kindOf(cp) === 'invoice') recalcInvoice(store, cp);
   if (t.scope === 'p') touchP(curP()); else touchS();
 }
@@ -387,7 +396,7 @@ function autoRate(el) {
   const [, sid, lid] = el.dataset.bind.split(':'); const p = curP(); const l = secOf(p, sid).lines.find(x => x.id === lid);
   if (l.type !== 'rate' || num(l.rate)) return;
   const h = rateHistory(store, l.desc, p.category, p.id);
-  if (h) { l.rate = String(h.rate); touchP(p); const inp = document.getElementById('rate_' + lid); if (inp) inp.value = l.rate; refresh(); }
+  if (h) { l.rate = String(h.rate); histBox = typingBox(el) ? boxSession : 0; touchP(p); const inp = document.getElementById('rate_' + lid); if (inp) inp.value = l.rate; refresh(); }
 }
 
 /* ---------------- sheets & confirm (no native dialogs) ---------------- */
@@ -424,7 +433,7 @@ function balText(bk) { return bk.balance === null ? (bk.scope === 'group' ? 'aft
 function scNote() {
   return store.meta.scFile
     ? `<div class="muted sc-note">From Studio Console · updated ${esc(scWhen() || '—')}</div>`
-    : `<div class="warnbox sc-note">Studio Console payments not found on this phone yet. Sync, or check the file is shared with this account.</div>`;
+    : `<div class="warnbox sc-note">Studio Console payments not found on this ${dev()} yet. Sync, or check the file is shared with this account.</div>`;
 }
 /* One row per instalment: date, amount, then reference · note (and quote / bill in a group). */
 function instRows(bk) {
@@ -517,7 +526,7 @@ VIEWS.home = () => {
     </section>
     ${k === 'supervision' ? '' : `<div class="chips" role="tablist">${cats.map(c => `<button class="chip ${ui.cat === c ? 'on' : ''}" data-act="cat" data-v="${esc(c)}">${esc(c)}<b>${count(c)}</b></button>`).join('')}</div>`}
     <div class="search">
-      <input type="search" id="q" placeholder="Search quotes" value="${esc(ui.q)}" data-act-input="search" aria-label="Search">
+      <input type="search" id="q" placeholder="Search ${KIND[ui.kind].one}s" value="${esc(ui.q)}" data-act-input="search" aria-label="Search">
       <button class="btn filterbtn" data-act="filter" aria-label="Filter and sort">${I.filter}Filter${filterCount() ? `<b>${filterCount()}</b>` : ''}</button>
     </div>
     <div class="plist" id="plist">${homeList()}</div>`;
@@ -526,6 +535,14 @@ VIEWS.home = () => {
   };
 };
 
+/* Demo copy only (card T27, spec 6.2): invented sample quotes, loaded and reloaded from Settings › About. */
+const demoSamples = () => store.projects.filter(p => p.demoSeed && !p.deleted);
+function demoTools() {
+  if (!isDemo()) return '';
+  const n = demoSamples().length;
+  return `<div class="stack" style="margin-top:10px"><div class="muted" style="font-size:12.5px">The demo holds invented quotes only. ${n ? n + ' sample quotes and bills are loaded.' : 'No sample quotes are loaded.'}</div>
+    ${n ? '<button class="btn sm" data-act="demostart">Start again</button>' : '<button class="btn sm primary" data-act="demoload">Load sample quotes</button>'}</div>`;
+}
 function homeList() {
   if (ui.kind === 'invoice') return invoiceList();
   const q = ui.q.trim().toLowerCase();
@@ -537,7 +554,7 @@ function homeList() {
   const flush = () => { if (run.length) html += rowsCard(run); run = []; };
   list.forEach(it => { if (it.group) { flush(); html += gcard(it); } else run.push(quoteRow(it.lead)); });
   flush();
-  return list.length ? html : `<div class="card empty"><b>${ui.q || ui.status !== 'All' ? 'No matching quotes' : 'No quotes here yet'}</b>${ui.q || ui.status !== 'All' ? 'Try another search or status.' : 'Tap “New quote” to start one.'}</div>`;
+  return list.length ? html : `<div class="card empty"><b>${ui.q || ui.status !== 'All' ? `No matching ${KIND[ui.kind].one}s` : `No ${KIND[ui.kind].one}s here yet`}</b>${ui.q || ui.status !== 'All' ? 'Try another search or status.' : `Tap “${KIND[ui.kind].New}” to start one.`}${isDemo() && ui.status === 'All' && !ui.q && !demoSamples().length ? '<div style="margin-top:10px"><button class="btn sm primary" data-act="demoload">Load sample quotes</button></div>' : ''}</div>`;
 }
 /* ---------- project page (v1.6.0): every quote of a group, bills collapsed, one project PDF ---------- */
 ACT.opengroup = el => go({ name: 'group', id: el.dataset.v, kind: ui.kind });
@@ -636,7 +653,7 @@ VIEWS.new = () => {
   const others = store.projects.filter(p => !p.deleted && kindOf(p) === k).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   return {
     title: KIND[k].New, sub: preview, back: true,
-    body: `<section class="card stack">
+    body: `<section class="card stack" data-form>
       <label class="f">Project name<input type="text" id="n_name" data-draft="name" value="${esc(d.name)}" placeholder="e.g. Orion"></label>
       ${k === 'quote' ? `<label class="f">Category<select id="n_cat" data-draft="category">${s.categories.map(c => `<option ${c === d.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
       <label class="f">Production / client<input type="text" id="n_client" data-draft="client" value="${esc(d.client)}" placeholder="e.g. Paper Moon Pictures"></label>
@@ -668,9 +685,23 @@ document.addEventListener('change', e => {
   if (el.dataset.draft && route.name === 'new') {
     route.draft[el.dataset.draft] = el.value;
     if (el.dataset.draft === 'category') route.draft.templateId = store.settings.categoryTemplate[el.value] || route.draft.templateId;
-    render();
+    redrawNew(el);
   }
 });
+/* A redraw while the cursor is moving on loses it (card T25, D2): typed boxes redraw nothing, the date only its number. */
+function redrawNew(el) {
+  if (el.type === 'text') return;
+  if (el.type === 'date') {
+    const s = store.settings, k = ui.kind, fy = fyOf(el.value);
+    const no = `${k === 'supervision' ? s.supPrefix : s.numberPrefix}/${fy}/${pad3(nextSeq(store, fy, k))}`;
+    document.getElementById('n_no').value = no;
+    document.querySelector('.topbar .ttl small').textContent = no;
+    return;
+  }
+  const had = document.activeElement === el;
+  render();
+  if (had) document.getElementById(el.id)?.focus({ preventScroll: true });
+}
 
 /* ---------- project ---------- */
 VIEWS.project = () => {
@@ -859,11 +890,15 @@ function lineNav() {
 /* The same words on the pad and under the suggestions. */
 function nextLabel() {
   padLabels();
-  const nav = document.querySelector('.line.led .sugnav'), w = nav && lineNav(); if (!w) return;
-  const put = (act, html) => { const b = nav.querySelector(`[data-act=${act}]`); if (b.innerHTML !== html) b.innerHTML = html; };
-  put('prevbox', `<span>‹ Back</span><small>${esc(w.from)}</small>`);
-  put('nextbox', `<span>Next ›</span><small>${esc(w.to)}</small>`);
-  nav.querySelector('[data-act=prevbox]').setAttribute('aria-disabled', w.first);
+  const w = document.querySelector('.line.led') && lineNav(); if (!w) return;
+  // under the suggestions with a mouse, on the bar above the keyboard on touch
+  for (const nav of document.querySelectorAll('.line.led .sugnav, #tb')) {
+    const put = (act, html) => { const b = nav.querySelector(`[data-act=${act}]`); if (b.innerHTML !== html) b.innerHTML = html; };
+    put('prevbox', `<span>‹ Back</span><small>${esc(w.from)}</small>`);
+    put('nextbox', `<span>Next ›</span><small>${esc(w.to)}</small>`);
+    nav.querySelector('[data-act=prevbox]').setAttribute('aria-disabled', w.first);
+  }
+  drawSaid();
 }
 /* One box on, then on to the next line. The button and the keyboard's own Next both come here. */
 function nextBox() {
@@ -887,7 +922,7 @@ function nextLine(sid, lid) {
   if (!l && blankLine(sec.lines[i])) return putCursor('d_' + lid); // the new line is still empty: stay on it
   const el = document.activeElement; if (el?.closest?.('.led')) el.blur();
   closeLine();
-  if (!l) { l = newLine(); sec.lines.push(l); touchP(p); }
+  if (!l) { l = newLine(); freshLines.add(l.id); sec.lines.push(l); touchP(p); }
   showLine(p, sec, l, 'd_' + l.id);
 }
 ACT.openline = el => {
@@ -904,6 +939,10 @@ ACT.lineclose = () => {
 };
 ACT.nextbox = () => nextBox();
 ACT.prevbox = () => prevBox();
+ACT.undo = () => histStep(-1);
+ACT.redo = () => histStep(1);
+ACT.keys = () => openKeys();
+ACT.tbdone = () => { padShut(); if (typingBox(document.activeElement)) document.activeElement.blur(); };
 /* The keyboard's Next: Description, Seconds (or Amount), ₹ per second, then the next line. Shift+Enter goes back. */
 document.addEventListener('keydown', e => {
   const el = e.target; if (e.key !== 'Enter' || e.isComposing || !el.matches?.('.led input')) return;
@@ -921,9 +960,9 @@ const padTop = () => { const p = document.getElementById('pad'); return p && !p.
 function keyboardEdge() {
   const vv = window.visualViewport;
   const seen = vv && vv.height * (vv.scale || 1) < innerHeight - 120;
-  return seen ? vv.offsetTop + vv.height : innerHeight * .55;
+  return seen ? vv.offsetTop + vv.height : innerHeight - kbHeight();
 }
-const keyboardTop = () => padTop() ? padTop() - 8 : keyboardEdge() - KB_BAR;
+const keyboardTop = () => barTop() ? barTop() - 8 : padTop() ? padTop() - 8 : keyboardEdge() - KB_BAR;
 /* Where the box may start: under the sticky bars, or at the top of the sheet or list that scrolls it. */
 function headLine(scroller, pan = window.visualViewport?.offsetTop || 0) {
   let y = 0;
@@ -962,6 +1001,7 @@ function reveal(why) { // 'enter', 'settle', or nothing: the size may have chang
     const b = el.getBoundingClientRect();
     if (b.top >= head - 8.5 && b.bottom <= room + .5) { if (list) { sugRoom = room - list.parentNode.getBoundingClientRect().top; fitSuggest(); } return; }
   }
+  list && list.parentNode.classList.remove('short');
   if (list) list.style.maxHeight = '44px'; // measured with one row: the box, a row, Back and Next must all fit
   const r = el.getBoundingClientRect(), label = (el.closest('label') || el).getBoundingClientRect();
   // an open line goes just under the bars; any other box moves only when it is covered
@@ -972,7 +1012,7 @@ function reveal(why) { // 'enter', 'settle', or nothing: the size may have chang
   if (r.top - d < head) d = r.top - head;
   if (list) { // short phones: the line's title may slide under the bar so Back and Next stay above the keyboard
     const tabs = list.parentNode.querySelector('.sugtabs') ? 0 : 52; // they come back when the box is emptied
-    const foot = led.querySelector('.sugnav').getBoundingClientRect().bottom + tabs, hard = keyboardEdge() - 4;
+    const foot = list.parentNode.getBoundingClientRect().bottom + tabs, hard = keyboardEdge() - 4;
     if (foot - d > room) d = Math.max(d, Math.min(foot - room, label.top - head));
     if (foot - d > hard) d = Math.max(d, Math.min(foot - hard, r.top - head));
   }
@@ -1031,7 +1071,7 @@ function drawSuggest() {
       <div class="suglist">${rows.map(t => item(t)).join('') || `<p class="muted">${descTab === 'Recent' ? 'Nothing used yet.' : 'Nothing saved yet. Type your own words above.'}</p>`}${sugBtn('descedit', '', 'Edit this list', 'editl')}</div>`;
     box.querySelector('.sugtabs').scrollLeft = x;
   }
-  box.insertAdjacentHTML('beforeend', `<div class="sugnav">${sugBtn('prevbox', '', '', 'btn')}${sugBtn('nextbox', '', '', 'btn on')}</div>`);
+  if (MOUSE.matches) box.insertAdjacentHTML('beforeend', `<div class="sugnav">${sugBtn('prevbox', '', '', 'btn')}${sugBtn('nextbox', '', '', 'btn on')}</div>`);
   nextLabel();
   fitSuggest();
 }
@@ -1040,7 +1080,10 @@ function drawSuggest() {
 function fitSuggest() {
   const list = document.querySelector('#sug:not([hidden]) .suglist'); if (!list || MOUSE.matches) return;
   const box = list.parentNode, room = sugRoom || keyboardTop() - box.getBoundingClientRect().top;
-  const rest = [...box.children].reduce((h, c) => c === list ? h : h + c.offsetHeight, box.clientTop);
+  const others = () => [...box.children].reduce((h, c) => c === list ? h : h + c.offsetHeight, box.clientTop);
+  box.classList.remove('short');
+  let rest = others();
+  if (room - rest < 44) { box.classList.add('short'); rest = others(); } // a short phone: the group tabs give way to the list
   list.style.maxHeight = Math.max(44, room - rest) + 'px';
 }
 document.addEventListener('input', e => { if (e.target.matches?.('.led input[id^=d_]')) { descTyped = true; sugShut = false; drawSuggest(); } });
@@ -1057,7 +1100,7 @@ document.addEventListener('keydown', e => {
 function useDesc(text) {
   const o = openLine(); if (!o) return;
   const input = o.led.querySelector('input[id^=d_]');
-  o.l.desc = input.value = text; descTyped = false; touchP(curP()); autoRate(input); refresh();
+  oneStep([curP()], '', () => { o.l.desc = input.value = text; descTyped = false; touchP(curP()); autoRate(input); }); refresh();
   putCursor(o.order[1] + '_' + o.l.id);
 }
 ACT.descgroup = el => { descTab = el.dataset.v; drawSuggest(); };
@@ -1237,16 +1280,18 @@ function driveBox() {
   if (mode === 'owner') return `<div class="okbox">Studio data account: <b>${esc(who)}</b>. Quotes, PDFs and the 9 PM daily backup are in “${Drive.FOLDER}” in this Drive.${last ? ' Last sync ' + last + '.' : ''}</div>`;
   if (mode === 'shared') return `<div class="okbox">Signed in as <b>${esc(who)}</b>. Studio data is owned by <b>${esc(ownerEmail)}</b> · you have <b>Editor</b> access.${last ? ' Last sync ' + last + '.' : ''}</div>`;
   if (mode === 'view') return `<div class="okbox">Signed in as <b>${esc(who)}</b>. Studio data is owned by <b>${esc(ownerEmail)}</b> · you have <b>View only</b> access, so quotes cannot be changed on this account.${last ? ' Last sync ' + last + '.' : ''}</div>`;
+  if (isDemo() && !Drive.studio() && (mode === 'noaccess' || mode === 'private')) return `<div class="warnbox">Signed in as <b>${esc(who)}</b>. This phone has no demo studio yet, so nothing is saved to Drive. Tap Change studio, then Use my own Drive.</div>`;
   if (mode === 'noaccess' || mode === 'private') return `<div class="warnbox">Signed in as <b>${esc(who)}</b>. Studio data is owned by <b>${esc(ownerEmail)}</b>, and this account has not been given access yet. Nothing is saved to Drive from here. Ask ${esc(ownerEmail)} to add <b>${esc(who)}</b> in Settings → Who has access, then tap Sync now.</div>`;
   return `<div class="okbox">Connected${who ? ' as <b>' + esc(who) + '</b>' : ''}.${last ? ' Last sync ' + last + '.' : ''}</div>`;
 }
 function studioLine(mode) {
   const st = Drive.studio(), role = mode === 'owner' ? 'owner' : mode === 'shared' ? 'Editor' : mode === 'view' ? 'View only' : '';
   return st ? `Studio: <b>${esc(st.name)}</b> (linked) · owned by ${esc(st.ownerEmail)}${role && role !== 'owner' ? ' · you are ' + role : role ? ' · you are the owner' : ''}`
+    : isDemo() ? `Studio: <b>none yet</b> · connect a demo studio or use your own Drive`
     : `Studio: <b>VishwaaFX</b> (default) · owned by ${esc(Drive.owner())}${role && role !== 'owner' ? ' · you are ' + role : ''}`;
 }
 const studioSwitchBtns = () => `<button class="btn sm" data-act="studiopaste">Connect another studio</button><button class="btn sm" data-act="studiomine">Use my own Drive</button>
-    ${Drive.studio() ? `<button class="btn sm" data-act="studioback">Back to the default studio</button>` : ''}`;
+    ${Drive.studio() && !isDemo() ? `<button class="btn sm" data-act="studioback">Back to the default studio</button>` : ''}`;
 const previewNote = () => IN_ARTIFACT ? `<div class="infobox">This is the preview copy. Drive sync works in the installed app, once it's hosted at your own address (see the setup guide).</div>` : '';
 const clientIdFields = () => `<label class="f">Google OAuth Client ID<input type="text" id="cid" value="${esc(Drive.clientId())}" placeholder="xxxxxxxx.apps.googleusercontent.com"></label>`;
 function syncPage() {
@@ -1258,7 +1303,7 @@ function syncPage() {
   const mode = store.meta.syncMode, box = driveBox();
   const reauth = Drive.needsUpgrade() ? 'Reconnect (needed)' : 'Switch account';
   return `<section class="card stack">${previewNote()}<div style="font-size:13.5px">${studioLine(mode)}</div>
-      ${studioErr ? `<div class="warnbox stack"><div>This phone holds another studio's quotes. Tap <b>Back to ${Drive.studio() ? 'the default studio' : esc(studioName())}</b> or <b>Connect another studio</b>.</div><div class="row">${studioSwitchBtns()}</div></div>` : ''}${box}
+      ${studioErr ? `<div class="warnbox stack"><div>This ${dev()} holds another studio's quotes. Tap ${isDemo() ? '' : `<b>Back to ${Drive.studio() ? 'the default studio' : esc(studioName())}</b> or `}<b>Connect another studio</b>.</div><div class="row">${studioSwitchBtns()}</div></div>` : ''}${box}
       <button class="btn ${box.includes('data-act="movedata"') ? '' : 'primary'}" data-act="syncnow" style="justify-self:start">Sync now</button></section>
     ${setList(setRow('data-act="reauth"', I.out, reauth, 'Sign in with another Google account')
       + setRow('data-act="setsec" data-v="studio"', I.layout, 'Change studio', 'Connect another studio · use my own Drive')
@@ -1284,7 +1329,7 @@ function payChoice() {
 function paymentsPage() {
   const scLine = store.meta.scFile
     ? `<div class="muted" style="font-size:12.5px">Payments from Studio Console: ${SC.count} receipts${SC.at ? ', updated ' + scWhen() : ''}. ${SC_LINE}.</div>`
-    : `<div class="warnbox" style="font-size:12.5px">Studio Console payments not found on this phone yet. Sync, or check the file is shared with this account.</div>`;
+    : `<div class="warnbox" style="font-size:12.5px">Studio Console payments not found on this ${dev()} yet. Sync, or check the file is shared with this account.</div>`;
   return `<section class="card stack">${paymentsBlock(store.meta.syncMode, scLine)}</section>`;
 }
 function paymentsBlock(mode, scLine) {
@@ -1308,7 +1353,7 @@ function driveSubs() {
   return {
     sync: !Drive.isConnected() ? 'Not connected' : [state, who].filter(Boolean).join(' · '),
     access: n === null ? 'Accounts that can open the studio' : n <= 1 ? 'Only you' : `${n} accounts`,
-    payments: payChoice().cur === 'none' ? 'No payments file' : !store.meta.scFile ? 'Not found on this phone yet' : `${SC.count} receipts${SC.at ? ' · updated ' + scWhen() : ''}`,
+    payments: payChoice().cur === 'none' ? 'No payments file' : !store.meta.scFile ? `Not found on this ${dev()} yet` : `${SC.count} receipts${SC.at ? ' · updated ' + scWhen() : ''}`,
     backup: Drive.isConnected() ? 'Daily at 9 PM · download, restore' : 'Download, restore'
   };
 }
@@ -1391,7 +1436,7 @@ VIEWS.settings = listOnly => {
     backup: { title: 'Backups', icon: I.download, sub: () => drive.backup, body: () => `<div class="row"><button class="btn sm" data-act="export">Download backup</button><label class="btn sm" for="importfile">Restore from a file</label><input type="file" id="importfile" accept="application/json,.json" hidden data-act-change="import">
     ${Drive.isConnected() ? `${store.meta.syncMode === 'owner' ? '<button class="btn sm" data-act="backupnow">Back up to Drive now</button>' : ''}<button class="btn sm" data-act="drivebackups">Restore a Drive backup</button>` : ''}
 </div>` },
-    about: { title: 'About', icon: I.info, sub: () => `v${APP_VERSION}`, body: () => `<div class="muted" style="font-size:13px">VishwaaFX Quote Desk v${APP_VERSION}</div>` },
+    about: { title: 'About', icon: I.info, sub: () => `v${APP_VERSION}`, body: () => `<div class="muted" style="font-size:13px">VishwaaFX Quote Desk v${APP_VERSION}${isDemo() ? ` · demo${window.VFXQ_COMMIT ? ' · ' + esc(window.VFXQ_COMMIT) : ''}` : ''}</div>${demoTools()}` },
   };
   // pages that need a connection, or the studio account, fall back to Sync & account
   if (!listOnly && ['access', 'payments', 'studio', 'signin'].includes(route.sec) && (!connected || (route.sec === 'access' && store.meta.syncMode !== 'owner'))) route = { ...route, sec: 'drive' };
@@ -1405,7 +1450,7 @@ VIEWS.settings = listOnly => {
   const body = grp('Studio', row('letterhead') + row('banks') + row('sign') + row('gst'))
     + grp('Quotes and bills', row('numbers') + goRow('templates', I.layout, 'Templates', `${s.templates.length} templates`) + goRow('blocks', I.book, 'Notes library', `${s.blocks.length} blocks · terms, notes, inputs`) + row('cats') + row('deps') + row('sup'))
     + grp('Google Drive', row('drive') + (connected && store.meta.syncMode === 'owner' ? row('access') : '') + (connected ? row('payments') : '') + row('backup'))
-    + grp('This device', `<div class="setrow static"><span class="settxt"><b>Appearance</b></span><div class="seg small">${themeBtn('system', 'Follow phone')}${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div></div>` + row('about'))
+    + grp('This device', `<div class="setrow static"><span class="settxt"><b>Appearance</b></span><div class="seg small">${themeBtn('system', `Follow ${dev()}`)}${themeBtn('light', 'Light')}${themeBtn('dark', 'Dark')}</div></div>` + row('about'))
     + (connected ? `<section><div class="card setlist"><button class="setrow danger" data-act="disconnect"><span class="setic">${I.out}</span><span class="settxt"><b>Sign out</b></span></button></div></section>` : '');
   return { title: 'Settings', body, bar: true };
 };
@@ -1529,9 +1574,14 @@ ACT.addsec = () => {
 };
 ACT.addline = el => {
   closeLine();
-  const p = curP(); const sec = secOf(p, el.dataset.s); const l = newLine(); sec.lines.push(l); touchP(p); showLine(p, sec, l, 'd_' + l.id);
+  const p = curP(); const sec = secOf(p, el.dataset.s); const l = newLine(); freshLines.add(l.id); sec.lines.push(l); touchP(p); showLine(p, sec, l, 'd_' + l.id);
 };
-ACT.delline = el => { const p = curP(); const sec = secOf(p, el.dataset.s); sec.lines = sec.lines.filter(l => l.id !== el.dataset.l); if (ui.page?.line === el.dataset.l) ui.page.line = null; touchP(p); render(); };
+ACT.delline = el => {
+  const p = curP(); const sec = secOf(p, el.dataset.s); const n = sec.lines.findIndex(l => l.id === el.dataset.l); const h = stackOf(p.id), before = h.past.at(-1);
+  sec.lines = sec.lines.filter(l => l.id !== el.dataset.l); if (ui.page?.line === el.dataset.l) ui.page.line = null; histBox = 0; touchP(p); render();
+  const step = h.past.at(-1); // "Undo" on the toast is the same step as the arrow
+  if (step && step !== before) toast(`Line ${n + 1} deleted.`, 0, () => { if (curP()?.id === p.id && h.past.at(-1) === step) histStep(-1); });
+};
 ACT.ltype = el => {
   const p = curP(); const l = secOf(p, el.dataset.s).lines.find(x => x.id === el.dataset.l);
   if ((el.dataset.v === 'lump') !== (l.type === 'lump')) {
@@ -1548,7 +1598,11 @@ ACT.usehint = el => {
 ACT.tier = el => { const p = curP(); p.selectedTier = el.dataset.s; touchP(p); refresh(); };
 
 ACT.openbill = el => { openBill(curP(), el.dataset.s); render(); };
-ACT.opentot = el => { openState(curP()).tot.add(el.dataset.s); render(); };
+ACT.opentot = el => {
+  const id = el.dataset.s, keys = byKey && MOUSE.matches; // the fold button goes away: the cursor moves into what it opened
+  openState(curP()).tot.add(id); render();
+  if (keys) document.getElementById('dm_' + id)?.focus({ preventScroll: true });
+};
 /* Long press (or right click) on a closed bill opens its menu. The same menu is on the bill once it is tapped open. */
 let pressTimer, pressXY, pressed = false;
 const closedRow = e => e.target.closest?.('.sec.closed > .sec-h');
@@ -1599,7 +1653,7 @@ ACT.docopyrates = el => {
   const p = curP(); const sec = secOf(p, el.dataset.s); const src = store.projects.find(x => x.id === el.dataset.v);
   const map = new Map(); src.sections.forEach(s => s.lines.forEach(l => { if (l.type === 'rate' && num(l.rate)) map.set(l.desc.trim().toLowerCase(), l.rate); }));
   let n = 0; sec.lines.forEach(l => { const r = map.get(l.desc.trim().toLowerCase()); if (l.type === 'rate' && r) { l.rate = String(r); n++; } });
-  touchP(p); closeSheet(); render(); toast(n ? `Updated ${n} rate${n > 1 ? 's' : ''} from ${src.name}.` : `No matching lines in ${src.name}.`);
+  histLabel = 'Rates copied'; touchP(p); closeSheet(); render(); toast(n ? `Updated ${n} rate${n > 1 ? 's' : ''} from ${src.name}.` : `No matching lines in ${src.name}.`);
 };
 
 ACT.pmenu = () => {
@@ -1635,17 +1689,22 @@ document.addEventListener('input', e => {
 ACT.groupwith = el => {
   const p = curP(); const t = store.projects.find(x => x.id === el.dataset.id); if (!p || !t) return;
   const gid = t.groupId && groupMembers(store, t.groupId).length ? t.groupId : t.id;
+  oneStep([p, ...store.projects.filter(x => !x.deleted && x.id !== p.id && isQuote(x))], 'Project group', () => {
   if (t.groupId !== gid) { t.groupId = gid; touchP(t); }
   // a quote that led its own group brings its group along
   const old = p.groupId; store.projects.filter(x => !x.deleted && old && x.groupId === old).forEach(x => { x.groupId = gid; touchP(x); });
   p.groupId = gid;
   if (!String(p.studioId || '').trim() && t.studioId) p.studioId = t.studioId;
-  touchP(p); closeSheet(); render(); toast(`Grouped under “${groupName(store, gid)}”.`);
+  touchP(p);
+  });
+  closeSheet(); render(); toast(`Grouped under “${groupName(store, gid)}”.`);
 };
 ACT.ungroup = () => {
   const p = curP(); const gid = p.groupId; const name = groupName(store, gid);
-  p.groupId = null; touchP(p);
-  const rest = groupMembers(store, gid); if (rest.length === 1) { rest[0].groupId = null; touchP(rest[0]); }
+  oneStep([p, ...store.projects.filter(x => !x.deleted && x.id !== p.id && isQuote(x))], 'Project group', () => {
+    p.groupId = null; touchP(p);
+    const rest = groupMembers(store, gid); if (rest.length === 1) { rest[0].groupId = null; touchP(rest[0]); }
+  });
   closeSheet(); render(); toast(`Removed from “${name}”.`);
 };
 ACT.dup = () => { const c = duplicateProject(curP()); persist(); closeSheet(); toast(`Created ${quoteNo(store, c)}.`); go({ name: 'project', id: c.id, kind: ui.kind }); };
@@ -1660,13 +1719,13 @@ ACT.newrev = () => {
   confirmBox(`Start revision R${p.rev + 1}?`, `The current version (${quoteNo(store, p)}) is saved as it is. You then edit R${p.rev + 1}.`, 'Start revision', () => {
     p.revisions = p.revisions || [];
     p.revisions.push({ rev: p.rev, savedAt: nowISO(), total: projectValue(p), data: clone({ name: p.name, client: p.client, date: p.date, validDays: p.validDays, sections: p.sections, blocks: p.blocks, pdf: p.pdf, singlePage: p.singlePage, signatoryId: p.signatoryId, mode: p.mode, selectedTier: p.selectedTier }) });
-    p.rev++; p.date = todayStr(); p.status = 'Draft'; touchP(p); render(); toast(`Now editing ${quoteNo(store, p)}.`);
+    p.rev++; p.date = todayStr(); p.status = 'Draft'; noStep(p); touchP(p); render(); toast(`Now editing ${quoteNo(store, p)}.`);
   }, false);
 };
 ACT.restorerev = el => {
   const p = curP(); const r = p.revisions.find(x => x.rev === num(el.dataset.v));
   confirmBox(`Restore R${r.rev}?`, 'The current lines and notes are replaced with that version. The quote number stays the same.', 'Restore', () => {
-    Object.assign(p, clone(r.data)); touchP(p); closeSheet(); render(); toast(`${revName(r.rev)} restored into ${quoteNo(store, p)}.`);
+    Object.assign(p, clone(r.data)); noStep(p); touchP(p); closeSheet(); render(); toast(`${revName(r.rev)} restored into ${quoteNo(store, p)}.`);
   });
 };
 
@@ -1674,7 +1733,7 @@ ACT.applytpl = () => {
   const p = curP(); const s = store.settings; const t = s.templates.find(x => x.id === p.templateId);
   confirmBox('Reset notes from template?', `Notes on this quote are replaced with the ones in “${t.name}”.`, 'Reset notes', () => {
     p.blocks = t.blockIds.map(id => s.blocks.find(b => b.id === id)).filter(Boolean).map(b => ({ ...clone(b), libId: b.id, id: uid('pb') }));
-    p.signatoryId = t.signatoryId; p.clientLabel = t.clientLabel; if (kindOf(p) === 'quote') p.singlePage = !!t.singlePage; touchP(p); render();
+    p.signatoryId = t.signatoryId; p.clientLabel = t.clientLabel; if (kindOf(p) === 'quote') p.singlePage = !!t.singlePage; histLabel = 'Notes reset from template'; touchP(p); render();
   });
 };
 ACT.addblk = () => {
@@ -1733,7 +1792,7 @@ ACT.studiocheck = async () => {
     pendingStudio = c;
     const role = { owner: 'the owner', editor: 'Editor', view: 'View only' }[c.role];
     box.innerHTML = `<div class="okbox">Folder <b>${esc(c.name)}</b>, owned by <b>${esc(c.ownerEmail)}</b>. You are <b>${role}</b>. It holds <b>${c.quotes} quote${c.quotes === 1 ? '' : 's'}</b>.</div>
-      <div class="muted" style="font-size:12.5px;margin-top:8px">This phone will sync, then clear its quotes and load <b>${esc(c.name)}</b>. The current studio stays in its Drive.</div>
+      <div class="muted" style="font-size:12.5px;margin-top:8px">This ${dev()} will sync, then clear its quotes and load <b>${esc(c.name)}</b>. The current studio stays in its Drive.</div>
       <div class="acts"><button class="btn" data-act="closesheet">Cancel</button><button class="btn primary" data-act="studioswitch">Switch</button></div>`;
     const a = document.querySelector('#sheet .acts'); if (a && a !== box.querySelector('.acts')) a.remove();
   } catch (e) { pendingStudio = null; box.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; }
@@ -1751,9 +1810,9 @@ async function runSwitch(fn, done) {
 ACT.studioswitch = () => { const c = pendingStudio; if (!c) return; pendingStudio = null; runSwitch(() => Drive.switchStudio(store, c), 'Switched to ' + c.name + '.'); };
 ACT.studiomine = () => {
   const who = Drive.user()?.email || store.meta.syncAccount || 'this account';
-  confirmBox('Use my own Drive?', `Start a new, empty studio in ${who}'s Drive? Its quotes start empty; nothing is copied. To come back, tap Back to the default studio.`, 'Start empty studio', () => runSwitch(() => Drive.startStudio(store), 'New studio ready.'), false);
+  confirmBox('Use my own Drive?', `Start a new, empty studio in ${who}'s Drive? Its quotes start empty; nothing is copied. ${isDemo() ? 'It is marked as a demo studio.' : 'To come back, tap Back to the default studio.'}`, 'Start empty studio', () => runSwitch(() => Drive.startStudio(store), 'New studio ready.'), false);
 };
-ACT.studioback = () => confirmBox('Back to the default studio?', 'This phone will sync, then clear its quotes and load the VishwaaFX studio. The other studio stays in its Drive.', 'Switch back', () => runSwitch(() => Drive.switchStudio(store, null), 'Back to the VishwaaFX studio.'), false);
+ACT.studioback = () => isDemo() ? toast('The demo has no default studio.') : confirmBox('Back to the default studio?', `This ${dev()} will sync, then clear its quotes and load the VishwaaFX studio. The other studio stays in its Drive.`, 'Switch back', () => runSwitch(() => Drive.switchStudio(store, null), 'Back to the VishwaaFX studio.'), false);
 ACT.studiocopy = async () => {
   const id = Drive.studioFolderId(); if (!id) return;
   const url = 'https://drive.google.com/drive/folders/' + id;
@@ -1818,6 +1877,25 @@ document.addEventListener('change', async e => {
     } catch (err) { toast('Could not read that file: ' + err.message); }
   }
 });
+/* ---------- demo samples (card T27) ---------- */
+function demoPut(fresh) {
+  store.projects.push(...fresh); saveLocal(store); render(); runSync();
+}
+ACT.demoload = () => {
+  if (!isDemo() || !window.demoSeed) return;
+  if (demoSamples().length) { toast('Sample quotes are already loaded.'); return; }
+  const fresh = window.demoSeed(store); demoPut(fresh);
+  toast(`Loaded ${fresh.filter(isQuote).length} sample quotes and ${fresh.length - fresh.filter(isQuote).length} final bills.`, 3500);
+};
+ACT.demostart = () => {
+  if (!isDemo() || !window.demoSeed) return;
+  confirmBox('Start again?', 'The sample quotes are removed and a fresh set is loaded. Quotes you made yourself stay.', 'Start again', () => {
+    const now = nowISO();
+    store.projects.forEach(p => { if (p.demoSeed && !p.deleted) { p.deleted = true; p.updatedAt = now; } });
+    const fresh = window.demoSeed(store); demoPut(fresh);
+    toast('Fresh sample quotes loaded.', 3000);
+  }, false);
+};
 /* ---------- restore ---------- */
 let pendingRestore = null;
 function askRestore(data, label) {
@@ -1848,7 +1926,7 @@ ACT.restore = el => {
     store.projects.push(...added);
     toast(added.length ? `Added ${added.length} missing quote${added.length > 1 ? 's' : ''}.` : 'Nothing was missing.');
   }
-  saveLocal(store); render(); runSync();
+  forget(); saveLocal(store); render(); runSync(); // a restore is never undoable
 };
 function backupLabel(n) {
   const m = n.match(/^v(\d+)_(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})_(auto|manual)/);
@@ -2098,9 +2176,9 @@ ACT.chginv = () => {
 ACT.chgdo = () => {
   const inv = curP(), q = store.projects.find(x => x.id === inv.quoteId), ids = tickedIds(); if (!q || inv.status !== 'Draft') return;
   if (!ids.length) return toast('Tick at least one bill.');
-  inv.items = invoiceItemsFor(q).filter(it => ids.includes(it.billId)); recalcInvoice(store, inv); touchP(inv); closeSheet(); render();
+  inv.items = invoiceItemsFor(q).filter(it => ids.includes(it.billId)); recalcInvoice(store, inv); histLabel = 'Bills on the invoice'; touchP(inv); closeSheet(); render();
 };
-ACT.refinv = () => { const inv = curP(); refreshInvoice(store, inv); touchP(inv); render(); toast('Amounts re-read from the quote.'); };
+ACT.refinv = () => { const inv = curP(); refreshInvoice(store, inv); histLabel = 'Amounts re-read from the quote'; touchP(inv); render(); toast('Amounts re-read from the quote.'); };
 
 /* the bill page */
 const gstinSet = () => ensureGst(store.settings).gst.gstin.trim() !== '';
@@ -2201,7 +2279,7 @@ async function issueFlow(id) {
   if (!inv || inv.deleted || inv.status !== 'Draft') { render(); return toast('This bill was changed on another device. Check it before issuing.', 4000); }
   if (!['owner', 'shared'].includes(store.meta.syncMode)) return toast('This account cannot issue bills.', 3500);
   if (!gstinSet()) { render(); return toast('Type your studio GSTIN in Settings → GST details first.', 3500); }
-  issueInvoice(store, inv); touchP(inv); render(); toast(`Issued ${invoiceNo(store, inv)}.`, 3500); scheduleSync(300);
+  issueInvoice(store, inv); forget(inv.id); touchP(inv); render(); toast(`Issued ${invoiceNo(store, inv)}.`, 3500); scheduleSync(300);
 }
 ACT.delinv = () => { const inv = curP(); confirmBox('Delete this draft?', 'The draft is removed. It has no number, so nothing is lost from the series.', 'Delete', () => { deleteInvoice(inv); touchP(inv); toast('Draft deleted.'); route.from ? ACT.back() : go({ name: 'home', kind: 'invoice' }); }); };
 ACT.cancelinv = () => {
@@ -2232,7 +2310,7 @@ async function runSync(manual = false) {
     const before = JSON.stringify(store.projects); const modeBefore = store.meta.syncMode;
     const wasOpen = unlocked();
     const merged = await Drive.sync(store);
-    store = merged; saveLocal(store); setSync('ok'); studioErr = false;
+    store = merged; saveLocal(store); setSync('ok'); studioErr = false; afterSync();
     if (!applyGate()) { render(true); return; }
     if (!wasOpen) { render(true); return; }
     if (store.meta.syncMode !== modeBefore) render();
@@ -2257,6 +2335,7 @@ function applyTheme() {
 }
 function boot() {
   applyTheme();
+  if (isDemo() && !/^DEMO · /.test(document.title)) document.title = 'DEMO · ' + document.title;
   const msg = Drive.handleRedirect();
   store = loadStore();
   if (store) setReceipts(store.meta?.scReceipts, store.projects); // payments from Studio Console, also offline

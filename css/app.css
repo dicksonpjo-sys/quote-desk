@@ -688,3 +688,39 @@ body.padup .sheet { max-height: calc(100vh - var(--padh) - 12px); max-height: ca
 /* the ring shows inside rows that sit in a clipped card */
 .lrow:focus-visible, .rowq:focus-visible, .setrow:focus-visible, .sec-h:focus-visible, .fold:focus-visible, .suglist button:focus-visible, button.totrow:focus-visible, .list-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .sheet:focus { outline: none; }
+
+/* ---------- v1.12.4: Undo and Redo, the bar above the keyboard, the list of keys ---------- */
+.iconbtn[aria-disabled=true] { opacity: .3; }
+.topbar.hist .topbar-in { gap: 4px; }
+/* a narrow phone: the sync button keeps its dot and drops its words, so the name stays readable */
+@media (max-width: 439px) { .topbar.hist .sync { font-size: 0; gap: 0; } }
+.said { color: var(--brand-text) !important; font-weight: 700 !important; }
+.fl { animation: fl 1.8s; }
+@keyframes fl { 0%, 60% { box-shadow: inset 0 0 0 2px var(--brand); } }
+#tb { position: fixed; z-index: 66; left: 0; right: 0; top: 0; margin-inline: auto; max-width: 560px; height: 52px; box-sizing: border-box;
+  padding: 4px 8px; display: flex; align-items: center; gap: 4px; background: var(--surface-2); border-radius: 14px 14px 0 0; border-bottom: 1px solid var(--line); -webkit-user-select: none; user-select: none; }
+#tb[hidden] { display: none; }
+#tb .iconbtn { background: none; }
+#tb .tbname { flex: 1; min-width: 0; padding-left: 6px; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tb .tbdone { border: 0; background: none; color: var(--brand-text); font: inherit; font-weight: 700; min-height: 44px; min-width: 64px; cursor: pointer; }
+#tb .tbnav { display: none; flex: 1; min-width: 0; min-height: 44px; flex-direction: column; justify-content: center; gap: 0; line-height: 1.15; padding: 0 4px; }
+#tb .tbnav small { display: block; font-size: 11px; font-weight: 600; white-space: nowrap; }
+#tb.desc .tbnav { display: flex; }
+#tb.desc .tbname, #tb.desc .tbdone { display: none; }
+#tb [aria-disabled=true].tbnav { opacity: .5; }
+#pad.tall:not([hidden]) { display: flex; flex-direction: column; box-sizing: border-box; }
+#pad.tall .padh { display: none; }
+#pad.tall .padk { flex: 1; min-height: 0; grid-template-rows: repeat(8, minmax(0, 1fr)); }
+#pad.tall { padding-top: 8px; }
+.keysh { font-size: 13px; color: var(--brand-text); margin: 14px 0 4px; }
+.keys { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 0; }
+.keys dt, .keys dd { margin: 0; min-height: 40px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.keys dt { padding-right: 12px; }
+.keys dd { justify-content: flex-end; color: var(--muted); font-size: 13px; }
+kbd { font: 600 13px/1 inherit; font-family: inherit; background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 7px; padding: 6px 8px; min-width: 28px; text-align: center; }
+.sug.short .sugtabs { display: none; }
+.topbar .ttl.saying { font-size: 0; }
+.topbar .ttl.saying small { font-size: 12px; line-height: 1.25; white-space: normal; max-height: 30px; overflow: hidden; }
+/* demo copy (card T27): the DEMO mark in the top bar and on the sign-in screen */
+.demopill { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; padding: 2px 8px; border-radius: 99px; border: 1.5px solid var(--ink); color: var(--ink); white-space: nowrap; flex: none; vertical-align: middle; }
+.lock h2 .demopill { margin-left: 8px; }

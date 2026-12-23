@@ -1,7 +1,7 @@
 /* VishwaaFX Quote Desk — data model, defaults, calculations */
 'use strict';
 
-const APP_VERSION = '1.12.3';
+const APP_VERSION = '1.12.4';
 const STORE_KEY = 'vfxq.data.v2';
 
 const uid = (p = 'id') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -89,8 +89,13 @@ function ensureGst(settings) {
   return settings;
 }
 
+/* v1.14.0 demo copy (card T27). True only in the demo build, whose js/config.js sets VFXQ_DEMO; the real copy never does.
+   The wall between demo and real: a demo copy refuses any settings without settings.demo, a real copy refuses any with it. */
+const isDemo = () => typeof window !== 'undefined' && !!window.VFXQ_DEMO;
+const demoWall = s => !!s && isDemo() !== !!s.demo;
 /* ---------------- Defaults ---------------- */
-function defaultSettings() {
+function defaultSettings() { const s = baseSettings(); if (isDemo()) s.demo = true; return s; }
+function baseSettings() {
   return {
     updatedAt: '2000-01-01T00:00:00.000Z',
     company: {
@@ -536,7 +541,7 @@ function newStudioSettings() {
   s.updatedAt = nowISO();
   return s;
 }
-function studioMismatch(a, b) { const x = a?.studioKey || '', y = b?.studioKey || ''; return !!(x && y && x !== y); }
+function studioMismatch(a, b) { const x = a?.studioKey || '', y = b?.studioKey || ''; return !!(x && y && x !== y) || demoWall(a) || demoWall(b); }
 function studioError() { const e = new Error('These quotes belong to another studio'); e.code = 'STUDIO'; return e; }
 
 function emptyStore() { return { schema: 1, settings: defaultSettings(), projects: [], meta: {} }; }

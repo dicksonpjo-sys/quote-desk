@@ -93,7 +93,7 @@ function padShow(el) {
   const pad = padNode(); clearTimeout(padTimer);
   padEl = el; pad.hidden = false;
   document.body.classList.add('padup');
-  padLabels(); padSize();
+  padLabels(); barFit(); padSize();
 }
 function padSize() { const pad = document.getElementById('pad'); if (pad && !pad.hidden) document.documentElement.style.setProperty('--padh', pad.offsetHeight + 'px'); }
 function padHide() {
@@ -174,8 +174,8 @@ function escapeLayer() {
 /* Enter in the last box of a sheet, or in the sign-in box, does the main action. */
 const PAGE_MAIN = { cid: '[data-act=lockcid], [data-act=connect]', sharemail: '[data-act=share]', paylink: '[data-act=paysave]' };
 function mainAction(box) {
-  const sheet = box.closest('.sheet');
-  if (sheet) return sheet.querySelector('.acts .btn.primary, .acts .btn.danger');
+  const sheet = box.closest('.sheet, [data-form]'); // a sheet, or a short form on its own page
+  if (sheet) return sheet.querySelector('.acts .btn.primary, .acts .btn.danger, [data-act=create]');
   return PAGE_MAIN[box.id] ? (box.closest('section') || document).querySelector(PAGE_MAIN[box.id]) : null;
 }
 
@@ -193,9 +193,9 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && el.matches?.('[role=button]:not(button)')) { e.preventDefault(); el.click(); return; }
   if (e.key !== 'Enter' || !el.matches?.(TEXT_BOX) || el.closest('.line.led') || el.id === 'descnew') return;
   if (el.tagName === 'TEXTAREA') { if (e.ctrlKey || e.metaKey) { const main = mainAction(el); if (main) { e.preventDefault(); main.click(); } } return; }
-  const sheet = el.closest('.sheet');
+  const sheet = el.closest('.sheet, [data-form]');
   if (sheet) {
-    const boxes = [...sheet.querySelectorAll(TEXT_BOX)], next = boxes[boxes.indexOf(el) + 1];
+    const boxes = [...sheet.querySelectorAll(TEXT_BOX)].filter(b => !b.disabled), next = boxes[boxes.indexOf(el) + 1];
     if (next) { e.preventDefault(); next.focus(); return; }
   }
   const main = mainAction(el);

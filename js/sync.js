@@ -164,6 +164,15 @@ const Drive = (() => {
     state.dataName = DATA_FILE;
     if (studio()) return locateLinked(me);
     const c = cache(me.email);
+    if (isDemo()) { // demo copy: no default studio. An unlinked account is 'noaccess' and writes nothing to Drive.
+      state.mode = 'noaccess';
+      if (c.mode !== state.mode) {
+        for (const k of Object.keys(c)) if (k === 'backupRoot' || k === 'index' || k === 'indexText' || k.startsWith('m:') || k.startsWith('f:')) delete c[k];
+        c.mode = state.mode;
+      }
+      delete c.data; delete c.root; saveCache(me.email, c);
+      return { c, primary: null, strays: [], source: null };
+    }
     const files = await list(`name='${DATA_FILE}' and trashed=false`);
     let primary = null;
     if (owner()) primary = files.find(f => ownerOf(f) === owner()) || null;
@@ -212,7 +221,7 @@ const Drive = (() => {
   function rcMode(settings) {
     const r = settings?.scReceipts || {};
     let mode = ['find', 'link', 'none'].includes(r.mode) ? r.mode : (studio() ? 'none' : 'find');
-    if (studio() && mode === 'find') mode = 'none';
+    if ((studio() || isDemo()) && mode === 'find') mode = 'none'; // the demo has no default studio either
     if (mode === 'link' && !r.id) mode = 'none';
     return { mode, id: r.id || '' };
   }
@@ -612,6 +621,7 @@ const Drive = (() => {
     let quotes = 0, key = '';
     if (df) {
       let data; try { data = await json(`${API}/files/${df.id}?alt=media&supportsAllDrives=true`); } catch (e) { throw new Error('This account cannot read the quotes in that folder.'); }
+      if (demoWall(data.settings)) throw new Error(isDemo() ? 'That folder is not a demo studio. The demo copy only opens demo studios.' : 'That folder is a demo studio. This app does not open it.');
       quotes = (data.projects || []).filter(p => !p.deleted && isQuote(p)).length; key = data.settings?.studioKey || '';
     }
     return { folderId: f.id, name: f.name, ownerEmail, role, quotes, key, hasData: !!df, account: me.email };
@@ -643,6 +653,10 @@ const Drive = (() => {
     const mine = (await list(`name='${NEW_FOLDER}' and mimeType='${FOLDER_MIME}' and trashed=false and 'root' in parents`)).find(f => f.ownedByMe);
     let folderId = mine ? mine.id : null;
     const existing = folderId ? dataFileIn(await list(`'${folderId}' in parents and trashed=false`)) : null;
+    if (existing) { // the wall (card T27): a folder of the other kind is refused before anything on this phone changes
+      let data; try { data = await json(`${API}/files/${existing.id}?alt=media&supportsAllDrives=true`); } catch (e) { throw new Error('Could not read the folder "' + NEW_FOLDER + '" in this Drive. Nothing was changed.'); }
+      if (demoWall(data.settings)) throw new Error(isDemo() ? 'The "' + NEW_FOLDER + '" folder in this Drive is not a demo studio. Nothing was changed.' : 'The "' + NEW_FOLDER + '" folder in this Drive is a demo studio. Nothing was changed.');
+    }
     if (!existing) { // nothing there yet: make the folder and the data file, with a fresh stamp
       if (!folderId) folderId = await createFolder(NEW_FOLDER);
       const settings = newStudioSettings();

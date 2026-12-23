@@ -97,6 +97,11 @@ const QuotePDF = (() => {
   function newPage(kind, cont = false) {
     const page = pdf.addPage([W, H]); ctx.pages.push(page);
     watermark(page);
+    if (isDemo()) { // demo copy: every page says it is not a real quotation
+      const t = 'DEMO, not a real quotation';
+      page.drawRectangle({ x: W / 2 - 80, y: H - 27, width: 160, height: 14, borderColor: INK, borderWidth: 0.8 });
+      txt(page, t, W / 2, H - 23, { size: 7.5, bold: true, align: 'center', sp: 0.8 });
+    }
     let y = letterhead(page) - 30;
     const p = ctx.p;
     if (cont) {
