@@ -608,6 +608,11 @@ button.line.lrow { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; al
   .pane .rowq.sel .pills { background: var(--surface); border-radius: 99px; } /* the see-through pill colours read as on any row */
 }
 
+@media (min-width: 1500px) {
+  :root { --pane: clamp(372px, 23vw, 520px); }
+  .shell.detail .wrap, .shell.detail .topbar-in, .shell.detail .bottombar-in { max-width: 1280px; margin: 0; }
+}
+
 @media (max-height: 500px) and (orientation: landscape) {
   /* a sideways phone: the top bar scrolls away, the tabs stay, the total bar is 44 px */
   .topbar { position: static; }
