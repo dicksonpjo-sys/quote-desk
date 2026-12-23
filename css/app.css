@@ -598,7 +598,7 @@ button.line.lrow { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; al
   /* a quote, project page, final bill or settings page: the list beside it */
   body.shell.detail { padding-left: calc(var(--rail) + var(--pane)); }
   .shell.detail .bottombar { left: calc(var(--rail) + var(--pane)); }
-  .shell.detail .pane { display: grid; align-content: start; gap: 10px; position: fixed; z-index: 22; left: var(--rail); top: 0; bottom: 0; width: var(--pane); overflow-y: auto; overscroll-behavior: contain;
+  .shell.detail .pane { display: grid; grid-auto-rows: max-content; align-content: start; gap: 10px; position: fixed; z-index: 22; left: var(--rail); top: 0; bottom: 0; width: var(--pane); overflow-y: auto; overscroll-behavior: contain;
     padding: calc(10px + env(safe-area-inset-top, 0px)) 12px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-right: 1px solid var(--line); }
   .pane > * { min-width: 0; }
   .pane-h { font-size: 17px; font-weight: 700; min-height: 36px; display: flex; align-items: center; padding-inline: 4px; }
