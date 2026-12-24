@@ -179,6 +179,8 @@ let shell = { bar: false, key: '', list: false };
 let fromPane = false;
 /* 'quote' / 'supervision' / 'invoice' / 'settings': the list this page belongs to; '' for the New page. */
 const paneKey = () => SETTINGS_ROUTES.has(route.name) ? 'settings' : ['home', 'project', 'group', 'invoice'].includes(route.name) ? ui.kind : '';
+/* Seconds as they are counted: 7.5 stays 7.5 (inr() rounds to whole rupees). */
+const secText = v => { const [w, f] = String(round2(v)).split('.'); return inr(w) + (f ? '.' + f : ''); };
 const listRoute = () => route.name === 'home' || (route.name === 'settings' && !route.sec);
 const paneY = () => ui.paneY || (ui.paneY = {});
 function markPane(pane) {
@@ -566,7 +568,7 @@ VIEWS.group = () => {
   const total = qs.reduce((a, p) => a + projectValue(p), 0), bk = payBook(store, qs[0]);
   const bill = (p, sec, i) => `<details class="bill"><summary><span class="nm">${esc(secTitle(p, i))}</span><b class="money">${rs(secNet(sec))}</b></summary>
       <table class="vt"><thead><tr><th>Description</th><th class="r">Sec × Rate</th><th class="r">Amount</th></tr></thead><tbody>
-      ${sec.lines.map(l => `<tr><td>${esc(l.desc || '—')}</td><td class="r">${l.type === 'lump' ? '' : `${inr(num(l.sec))} × ${inr(num(l.rate))}`}</td><td class="r">${rs(lineAmount(l))}</td></tr>`).join('')}</tbody></table>
+      ${sec.lines.map(l => `<tr><td>${esc(l.desc || '—')}</td><td class="r">${l.type === 'lump' ? '' : `${secText(l.sec)} × ${inr(num(l.rate))}`}</td><td class="r">${rs(lineAmount(l))}</td></tr>`).join('')}</tbody></table>
       ${secDiscount(sec) ? `<div class="totrow"><span class="muted">Discount</span><span class="money">− ${rs(secDiscount(sec))}</span></div>` : ''}
       ${secDuration(sec) ? `<div class="totrow"><span class="muted">Screen time</span><span>${secDuration(sec)} sec · ${mmss(secDuration(sec))}</span></div>` : ''}</details>`;
   const cards = qs.map(p => {
@@ -1176,7 +1178,7 @@ TABS.versions = p => {
 };
 function versionHtml(v) {
   const q = v.p, tiers = q.mode === 'tiers';
-  const line = l => `<tr><td>${esc(l.desc || '—')}</td><td class="r">${l.type === 'lump' ? '' : `${inr(num(l.sec))} × ${inr(num(l.rate))}`}</td><td class="r">${rs(lineAmount(l))}</td></tr>`;
+  const line = l => `<tr><td>${esc(l.desc || '—')}</td><td class="r">${l.type === 'lump' ? '' : `${secText(l.sec)} × ${inr(num(l.rate))}`}</td><td class="r">${rs(lineAmount(l))}</td></tr>`;
   const bills = q.sections.map((sec, i) => `<div class="vbill"><b>${esc(secTitle(q, i))}${tiers && q.selectedTier === sec.id ? ' · approved' : ''}</b>
       <table class="vt"><thead><tr><th>Description</th><th class="r">Sec × Rate</th><th class="r">Amount</th></tr></thead><tbody>${sec.lines.map(line).join('')}</tbody></table>
       ${secDiscount(sec) ? `<div class="totrow"><span class="muted">Discount</span><span class="money">− ${rs(secDiscount(sec))}</span></div>` : ''}
@@ -1198,7 +1200,7 @@ ACT.compare = () => {
   if (!a || !b || a === b) return toast('Pick two different versions.');
   const d = diffVersions(a.p, b.p);
   const arrow = (x, y, f = rs) => `${f(x)} → <b>${f(y)}</b>`;
-  const lv = v => !v ? '' : v.sec !== undefined ? `${inr(v.sec)} sec × ${rs(v.rate)} = ${rs(v.amount)}` : rs(v.amount);
+  const lv = v => !v ? '' : v.sec !== undefined ? `${secText(v.sec)} sec × ${rs(v.rate)} = ${rs(v.amount)}` : rs(v.amount);
   const tag = c => `<span class="tag ${c}">${{ added: 'Added', removed: 'Removed', changed: 'Changed' }[c]}</span>`;
   const bills = d.bills.map(bl => `<div class="vbill"><div><b>${esc(bl.label)}</b> ${tag(bl.change)}</div>
       <div class="totrow"><span class="muted">Bill total</span><span>${arrow(bl.netFrom, bl.netTo)}</span></div>
